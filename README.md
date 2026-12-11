@@ -1,6 +1,6 @@
 # DZAgri
 
-DZAgri is a starter monorepo for a sustainable agriculture platform. It contains a Next.js frontend, an Express REST API, and a shared TypeScript package. API responses are labeled mock data; no real agricultural, satellite, or optimization data is included.
+DZAgri is a starter monorepo for a sustainable agriculture platform. It contains a Next.js frontend, an Express REST API, and a shared TypeScript package. The irrigation API computes draft allocations from synthetic plots. Other demo endpoints return mock data.
 
 ## Requirements
 
@@ -53,4 +53,4 @@ npm run start
 
 ## API routes
 
-See [docs/api.md](docs/api.md) for available endpoints, request bodies, and mock response behavior.
+See [docs/api.md](docs/api.md) for available endpoints, request bodies, and response formats.
