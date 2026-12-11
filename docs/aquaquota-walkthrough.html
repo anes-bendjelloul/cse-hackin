@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AquaQuota &middot; implementation walkthrough</title>
+<style>
+:root{--ink:#17372e;--muted:#52665f;--paper:#f5f5ee;--line:#d8e1d7;--green:#17765e;--blue:#557db4;--amber:#a0580d}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 "Segoe UI",Arial,sans-serif}header,main,footer{max-width:1120px;margin:auto;padding:36px 30px}header{padding-top:65px}h1{font-size:clamp(36px,6vw,64px);letter-spacing:-2px;line-height:1.08;margin:16px 0 24px}h2{font-size:30px;letter-spacing:-.7px;line-height:1.25;margin:0 0 20px}h3{font-size:20px;margin:0 0 9px}p{margin:0 0 18px}.lead{max-width:860px;font-size:21px}.meta,.small{font-size:14px;color:var(--muted)}nav{display:flex;gap:12px 24px;flex-wrap:wrap;padding:20px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}a{color:var(--green);text-underline-offset:4px}section{padding:35px 0;border-bottom:1px solid var(--line);scroll-margin-top:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.card{background:white;border:1px solid var(--line);border-radius:14px;padding:23px}.note{border-left:4px solid var(--green);background:#e8eee3;padding:18px 22px;margin:20px 0}.warn{border-color:var(--amber);background:#fff2df}.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:25px 0}.flow>div{background:#fff;border:1px solid var(--line);border-top:4px solid var(--green);padding:18px;border-radius:8px}.flow b{display:block;margin-bottom:6px}.formula{font:20px/1.6 Consolas,monospace;background:#143e32;color:#f1f7ed;border-radius:12px;padding:22px;overflow:auto;margin:18px 0}code,pre{font-family:Consolas,monospace}code{font-size:.88em;overflow-wrap:anywhere}pre{white-space:pre-wrap;background:#eef1e9;padding:20px;border-radius:10px;font-size:14px;line-height:1.65}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:15px;margin:16px 0}th,td{text-align:left;padding:13px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#e8eee3;font-weight:600}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.controls{display:grid;grid-template-columns:1fr 1fr;gap:25px}label{display:block;font-weight:600}input[type=range]{width:100%;accent-color:var(--green)}output{font-variant-numeric:tabular-nums}button{cursor:pointer;background:#fff;color:var(--ink);border:1px solid #b7c9bc;border-radius:7px;padding:8px 14px;font:inherit;font-size:14px}button:hover,button:focus-visible{background:#e1ecdc}button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:3px}.presets{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:22px 0}.metric{background:#eef2e9;padding:13px;border-radius:8px}.metric strong{font-size:24px;display:block}.metric span{font-size:13px}.barlabel{font-size:15px;margin:12px 0 5px}.track{height:23px;display:flex;background:#e6e9e3;border-radius:4px;overflow:hidden;margin:6px 0}.floor{background:var(--green)}.extra{background:#7dad77}.baseline{background:var(--blue)}.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px}.dot{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px}.steps li{margin-bottom:14px}footer{padding-bottom:65px}.sources{font-size:14px}noscript{display:block;background:#fff2df;padding:20px}
+@media(max-width:760px){header,main,footer{padding-left:18px;padding-right:18px}.grid,.controls{grid-template-columns:1fr}.flow{grid-template-columns:1fr 1fr}.metrics{grid-template-columns:1fr 1fr}h2{font-size:26px}}
+@media print{body{background:white;font-size:12px}header,main,footer{padding:12px 0}section{break-inside:avoid}.controls,.presets,nav{display:none}h1{font-size:38px}.card{padding:12px}.flow{gap:6px}a{color:inherit}.interactive{break-inside:auto}}
+</style></head>
+<body>
+<header>
+<p class="meta">DZAgri / AquaQuota &middot; Code reviewed 11 December 2026 &middot; Through commit 71a1855</p>
+<h1>How water becomes<br>a published quota</h1>
+<p class="lead">We have built the backend that estimates daily irrigation demand, distributes a shared water budget, saves a proposed plan, and lets a manager publish quotas that each farmer can retrieve.</p>
+<p>The current implementation uses three synthetic plots. The calculation, API access checks and publication workflow work together. The irrigation dashboard currently contains explanatory placeholder text.</p>
+<nav aria-label="Contents"><a href="#progress">Completed work</a><a href="#demand">Demand estimation</a><a href="#algorithm">Allocation algorithm</a><a href="#explore">Interactive example</a><a href="#publication">Publication</a><a href="#verification">Verification and limits</a></nav>
+</header>
+<main>
+<section id="progress">
+<h2>What we have built</h2>
+<div class="flow" aria-label="Implemented workflow">
+<div><b>Registered plot inputs &rarr;</b>Area, crop coefficient, daily weather, efficiency and priority.</div>
+<div><b>Demand and allocation &rarr;</b>Calculate demand, check feasibility, allocate and compare.</div>
+<div><b>Saved manager draft &rarr;</b>Persist the plan and its plot inputs under a unique ID.</div>
+<div><b>Published farmer quota</b>Manager approves. Each farmer retrieves their own assigned volumes.</div>
+</div>
+<div class="tablewrap"><table><thead><tr><th>Change</th><th>What it added</th><th>Commit</th></tr></thead><tbody>
+<tr><td>Optimization core</td><td>Daily demand formula, minimum coverage, priority allocation, proportional fallback, farmer totals and numerical tests.</td><td><code>839dc28</code></td></tr>
+<tr><td>Working HTTP endpoint</td><td>Replaced the irrigation mock handler, validated manager inputs, protected calculations with a manager token, and added shared draft types.</td><td><code>6b4a834</code></td></tr>
+<tr><td>Publication and lookup</td><td>SQLite persistence, draft IDs, stale checks, explicit emergency approval, repeatable publication and farmer-specific lookup.</td><td><code>71a1855</code></td></tr>
+</tbody></table></div>
+<p>The upstream Next.js and Express scaffold was brought into <code>D:/HackIn/cse-hackin</code>. Our work lives on <code>integrate/aquaquota</code>. Frontend service types were updated for the draft response. Manager review forms and farmer quota screens are pending.</p>
+<p>The revised PDF guides AquaQuota behavior. The team guide supplies the monorepo layout. Their MVP scope differs on NDVI and duration. Our allocation implementation follows the PDF's manager-led workflow. The upstream crop, farm and NDVI endpoints still provide mock responses.</p>
+<div class="grid">
+<div class="card"><h3>The calculation core</h3><p><code>irrigation.ts</code> contains <code>estimateDemand()</code> and <code>proposeAllocation()</code>. They calculate results from supplied inputs without saving data.</p><a href="../backend/src/services/irrigation.ts">Read the calculation source</a></div>
+<div class="card"><h3>The application service</h3><p><code>irrigationService.ts</code> selects eligible demo plots for a pool and day, calls the core, then calls <code>saveDraft()</code>. An unknown pool/day produces HTTP 404.</p><a href="../backend/src/services/irrigationService.ts">Read the application service</a></div>
+</div>
+</section>
+<section id="demand">
+<h2>First calculate how much each plot needs</h2>
+<p>The manager chooses the water resource pool, day, available volume and minimum coverage. The backend supplies plot area, owner, crop, weather assumptions, irrigation efficiency and recorded priority. The HTTP endpoint accepts the manager's four fields and rejects extra fields such as client-supplied plot allocations.</p>
+<div class="formula">ETc = Kc &times; ET&#8320;<br>D = 10 &times; A &times; max(0, Kc &times; ET&#8320; &minus; P<sub>eff</sub>) &divide; &eta;</div>
+<div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Meaning</th><th>Current demo</th></tr></thead><tbody>
+<tr><td>A</td><td>Area in hectares</td><td>0.8, 0.7 and 0.5 ha</td></tr>
+<tr><td>Kc</td><td>Crop coefficient for the modeled stage</td><td>1 for every plot</td></tr>
+<tr><td>ET₀</td><td>Reference evapotranspiration, mm/day</td><td>4 mm/day</td></tr>
+<tr><td>P<sub>eff</sub></td><td>Effective rainfall, mm/day</td><td>0 mm/day</td></tr>
+<tr><td>&eta;</td><td>Application efficiency, a fraction greater than 0 and at most 1</td><td>0.8, meaning 80%</td></tr>
+<tr><td>D</td><td>Estimated gross daily irrigation volume</td><td>m³ for the selected day</td></tr>
+</tbody></table></div>
+<p>The factor 10 converts 1 mm over 1 hectare into 10 m³. The maximum with zero prevents negative demand when effective rain covers crop water use. Dividing by efficiency accounts for application losses at the modeled delivery boundary.</p>
+<div class="note"><b>Tomato calculation</b><br>10 &times; 0.8 ha &times; max(0, 1 &times; 4 &minus; 0) &divide; 0.8 = <b>40 m³/day</b>.</div>
+<div class="tablewrap"><table><thead><tr><th>Farmer / plot</th><th>Crop</th><th class="num">Area, ha</th><th class="num">Demand, m³/day</th><th class="num">Priority</th></tr></thead><tbody>
+<tr><td>F01 / P01</td><td>Tomato</td><td class="num">0.8</td><td class="num">40</td><td class="num">3</td></tr>
+<tr><td>F02 / P02</td><td>Potato</td><td class="num">0.7</td><td class="num">35</td><td class="num">2</td></tr>
+<tr><td>F03 / P03</td><td>Wheat</td><td class="num">0.5</td><td class="num">25</td><td class="num">1</td></tr>
+<tr><th colspan="3">Total</th><th class="num">100</th><th></th></tr>
+</tbody></table></div>
+<p class="small">All inputs are illustrative fixtures for pool <code>demo</code> on <code>2026-12-11</code>. Priorities 3, 2 and 1 are demo policy weights. The current backend has no live weather feed, crop-stage lookup or registration database.</p>
+</section>
+<section id="algorithm">
+<h2>Then allocate the shared budget</h2>
+<p>For each plot, let D<sub>i</sub> be its demand, x<sub>i</sub> its proposed allocation and w<sub>i</sub> its priority. W is available daily water and &alpha; is the minimum demand fraction requested by the manager.</p>
+<div class="formula">Minimize Z = &Sigma; w<sub>i</sub>(D<sub>i</sub> &minus; x<sub>i</sub>)<br>Subject to &Sigma; x<sub>i</sub> &le; W<br>&alpha;D<sub>i</sub> &le; x<sub>i</sub> &le; D<sub>i</sub></div>
+<p>Each extra cubic metre given to a plot reduces weighted shortage by that plot's priority. After reserving minimum coverage for every plot, the service sorts plots by descending priority and fills their remaining demand until the budget is exhausted. Equal priorities use ascending plot ID, producing a deterministic result.</p>
+<p>This greedy algorithm solves the report's simple continuous linear model because every plot shares one budget and has fixed lower and upper bounds. Its main sorting step takes O(n log n). The implementation uses TypeScript. A future model with additional constraints would need a fresh assessment of the algorithm.</p>
+<ol class="steps">
+<li><b>Validate the inputs.</b> Supply and demand inputs must be finite and nonnegative, priority must be finite and positive, efficiency must be in (0, 1], and &alpha; must be in [0, 1]. Plot IDs must be unique, owners and crops present, and every plot must belong to the same pool and day.</li>
+<li><b>Calculate demand and a comparison.</b> Estimate D<sub>i</sub> and total demand. The proportional baseline is b<sub>i</sub> = D<sub>i</sub> &times; min(1, W / &Sigma;D<sub>i</sub>). For zero total demand, baseline volumes are zero.</li>
+<li><b>Check minimum coverage.</b> The requested model is feasible when W &ge; &alpha; &times; &Sigma;D<sub>i</sub>. If supply is lower, return a proportional proposal labeled <code>infeasible_fallback</code>.</li>
+<li><b>Allocate a feasible plan.</b> Reserve &alpha;D<sub>i</sub> for each plot. Assign the remaining water to the highest priority plot up to its demand, then continue down the ordered list.</li>
+<li><b>Aggregate and report.</b> Sum plot allocations by farmer, calculate allocated and unused supply, total unmet demand, weighted shortage and baseline weighted shortage. Label every calculation as a draft.</li>
+</ol>
+<div class="note"><b>The 75 m³ example with 60% minimum coverage</b><br>The minimum volumes are (24, 21, 15), totaling 60 m³. The remaining 15 m³ goes to P01, whose unmet demand is 16 m³ and whose priority is highest. Final quotas are <b>(39, 21, 15)</b>.</div>
+<p>The proportional comparison gives (30, 26.25, 18.75). Its weighted shortage is 53.75, compared with 41 for the priority plan. The relative reduction is about 23.72%. Both plans use 75 m³ and leave 25 m³ of demand unmet. The improvement measures the chosen weighted-shortage objective. Crop yield and actual water use are outside this calculation.</p>
+<p>When total demand is zero, the result is <code>no_demand</code> with zero allocations. When supply covers all demand, all plots receive full demand and excess supply is reported as unused. Larger priority values receive preference after the minimum coverage reservation.</p>
+</section>
+<section id="explore" class="interactive">
+<h2>Explore the same allocation rule</h2>
+<p>Adjust the daily supply and coverage rule to see how the three demo plots share water. This illustration runs locally in this document and does not call the platform API.</p>
+<noscript>Enable JavaScript to use the allocation sliders. The 75 m³ worked example is explained above.</noscript>
+<div class="card">
+<div class="controls">
+<div><label for="water">Available water <output id="waterValue" for="water">75</output> m³/day</label><input id="water" type="range" min="0" max="120" step="1" value="75"></div>
+<div><label for="alpha">Minimum coverage <output id="alphaValue" for="alpha">60</output>%</label><input id="alpha" type="range" min="0" max="100" step="1" value="60"></div>
+</div>
+<div class="presets" aria-label="Example budgets"><button data-water="50">50 m³ shortage</button><button data-water="60">60 m³ boundary</button><button data-water="75">75 m³ example</button><button data-water="120">120 m³ surplus</button></div>
+<div id="status" class="note" aria-live="polite"></div>
+<div class="metrics" id="metrics"></div>
+<p class="small">Each bar fills the share of that plot's demand. Gray shows the remaining demand.</p>
+<div class="legend"><span><i class="dot floor"></i>Minimum reservation</span><span><i class="dot extra"></i>Additional allocation / fallback</span><span><i class="dot baseline"></i>Proportional comparison</span></div>
+<div id="bars"></div>
+<div class="tablewrap"><table><thead><tr><th>Farmer</th><th class="num">Demand</th><th class="num">Proposed quota</th><th class="num">Baseline</th><th class="num">Coverage</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="objective" aria-live="polite"></p>
+<p class="small" id="explain"></p>
+</div></section>
+<section id="publication">
+<h2>A draft becomes an assignment after manager review</h2>
+<div class="flow">
+<div><b>Calculate &rarr;</b><code>saveDraft()</code> stores the plan, plot input snapshot and a random UUID.</div>
+<div><b>Check &rarr;</b>Publication checks the newest draft, current plot inputs and emergency consent.</div>
+<div><b>Commit &rarr;</b>SQLite stores a publication timestamp and emergency approval in a transaction.</div>
+<div><b>Retrieve</b>A farmer receives their own plot volumes and aggregate from the latest published plan.</div>
+</div>
+<p>SQLite stores pool, day, input JSON, calculated plan JSON, publication timestamp and emergency approval in the <code>drafts</code> table. The default database is <code>backend/aquaquota.sqlite</code>. <code>AQUAQUOTA_DB_PATH</code> can point to persistent storage. Database files are ignored by Git.</p>
+<div class="grid">
+<div class="card"><h3>Protection against stale decisions</h3><p>A newer calculation for the same pool/day supersedes an earlier unpublished draft. Publication also compares its saved plot JSON with current eligible plot JSON. Changed plots require a new calculation.</p><p>Budget and minimum coverage are saved inside the draft. Their revision currently happens through a new optimization request. The backend has no separate mutable resource-budget or policy record to watch.</p></div>
+<div class="card"><h3>Publication and retries</h3><p>An emergency fallback returns 409 until the manager supplies <code>approveEmergency: true</code>. Repeating a successful publication returns its original receipt. Republishing an old receipt preserves the newer published assignment.</p><p><code>BEGIN IMMEDIATE</code> serializes publication writes. A failure rolls back the transaction. The current code relies on SQLite's busy timeout when writers contend.</p></div>
+</div>
+<div class="note"><b>Farmer F01's experience</b><br>Before publication &rarr; no assigned quota.<br>Publish the 75 m³ draft &rarr; 39 m³.<br>Calculate a 50 m³ draft &rarr; 39 m³ stays visible.<br>Approve and publish the fallback &rarr; 20 m³.</div>
+<h3>Access through the API</h3>
+<p>The demo authenticates one manager and up to three farmers with distinct environment-configured bearer tokens of at least 32 characters. The farmer identity comes from the matching token. Supplying a different farmer ID in the quota query is rejected. Token checks hash values before constant-time comparison.</p>
+<div class="tablewrap"><table><thead><tr><th>Endpoint</th><th>Caller</th><th>Result</th></tr></thead><tbody>
+<tr><td><code>POST /api/irrigation/optimize</code></td><td>Manager</td><td>Saved draft, ID, allocations and indicators.</td></tr>
+<tr><td><code>POST /api/irrigation/drafts/{draftId}/publish</code></td><td>Manager</td><td>Publication receipt. Use an empty object or explicit emergency approval.</td></tr>
+<tr><td><code>GET /api/irrigation/quotas/me?poolId=demo&amp;day=2026-12-11</code></td><td>Farmer</td><td>Own published plots and total, or <code>data: null</code>. Response uses private, no-store caching.</td></tr>
+</tbody></table></div>
+<pre>{
+  "poolId": "demo",
+  "day": "2026-12-11",
+  "availableWaterM3": 75,
+  "minimumCoverage": 0.6
+}</pre>
+<p>HTTP 400 indicates invalid input. HTTP 401 indicates missing or invalid credentials. HTTP 404 indicates an unknown allocation scope or draft. HTTP 409 indicates a stale draft or missing emergency approval. HTTP 503 indicates that manager access has not been configured.</p>
+<p>Configuration currently identifies demo farmers F01, F02 and F03 through <code>F01_API_TOKEN</code>, <code>F02_API_TOKEN</code> and <code>F03_API_TOKEN</code>. There is no user registration, login screen or session management yet. A manager token authorizes the configured manager across the available demo pool.</p>
+<p class="sources"><a href="../backend/src/services/quotaStore.ts">Storage and publication source</a> &middot; <a href="../backend/src/routes/irrigationRoutes.ts">API routes</a> &middot; <a href="../backend/src/middleware/requireManager.ts">Access checks</a> &middot; <a href="../shared/src/index.ts">Shared response types</a></p>
+</section>
+<section id="verification">
+<h2>What we have verified, and what remains</h2>
+<p>The shared package and backend TypeScript compilation passed during preparation of this document. All 12 automated tests passed. They cover the numerical service and the HTTP workflow.</p>
+<div class="grid">
+<div class="card"><h3>Numerical checks</h3><p>Budgets 0, 50, 60, 75, 100 and 120 m³; zero demand from sufficient rainfall; multiple plots for one farmer; mismatched scope, duplicate plots, invalid efficiency, invalid priority, NaN area and negative supply.</p><p><a href="../backend/test/irrigation.test.mjs">Numerical tests</a></p></div>
+<div class="card"><h3>HTTP and publication checks</h3><p>Both main scenarios over HTTP; invalid credentials and bodies; unknown pool; visibility before and after publication; farmer isolation; repeated publication; superseded drafts; emergency approval; changed plot inputs.</p><p><a href="../backend/test/irrigation-http.test.mjs">HTTP tests</a></p></div>
+</div>
+<p>A separate two-process check during implementation confirmed that F01's published 39 m³ quota could be read after restarting the backend. SQLite persistence has therefore been exercised beyond the in-memory HTTP test database.</p>
+<div class="note warn"><b>Current boundaries</b><p>Demand data is hardcoded to three plots on one day. Weather integration, agronomic calibration, registration storage, manager review screens and farmer dashboard screens are pending. The allocation model omits soil-water carryover, delivery capacity and multi-day scheduling.</p><p>The full Next.js build, browser workflow and deployment have not been verified. Backend checks used available local dependencies. The exact lockfile install was blocked by unavailable packages.</p><p>Node.js 24 or newer is now required by this implementation's built-in SQLite storage. The installed runtime emits an experimental SQLite warning. This is a dependency decision introduced during the persistence work.</p></div>
+<p>The prototype supports the mathematical model and the tested access workflow. Policy weights, water requirements and emergency decisions still need agreement and calibration for real agricultural use.</p>
+<p class="sources"><a href="AquaQuota_DZAgri_Optimization_Report_Revised_EN(1).pdf">Revised optimization report</a> &middot; <a href="DZAgri_Team_Development_Guide.md">Team development guide</a> &middot; <a href="api.md">Current API guide</a></p>
+</section>
+</main>
+<footer><p>This document explains the code through commit <code>71a1855</code>. The interactive chart reproduces the three-plot calculation for learning. Open this HTML file directly in a browser to use it offline.</p></footer>
+<script>
+const demand=[40,35,25],weights=[3,2,1],names=['F01 - Tomato','F02 - Potato','F03 - Wheat'];
+const water=document.getElementById('water'),alpha=document.getElementById('alpha');
+const f=n=>Number(n.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2});
+function model(W,a){
+ const feasible=W>=a*100,ratio=Math.min(1,W/100),base=demand.map(d=>d*ratio);
+ const floor=demand.map(d=>a*d),x=feasible?[...floor]:[...base];
+ let remaining=W-floor.reduce((s,n)=>s+n,0);
+ if(feasible)for(let i=0;i<3;i++){const extra=Math.min(Math.max(0,remaining),demand[i]-x[i]);x[i]+=extra;remaining-=extra}
+ const used=x.reduce((s,n)=>s+n,0);
+ const z=x.reduce((s,n,i)=>s+weights[i]*(demand[i]-n),0);
+ const zb=base.reduce((s,n,i)=>s+weights[i]*(demand[i]-n),0);
+ return {feasible,base,floor,x,used,z,zb};
+}
+function draw(){
+ const W=Number(water.value),a=Number(alpha.value)/100,m=model(W,a);
+ document.getElementById('waterValue').textContent=W;document.getElementById('alphaValue').textContent=alpha.value;
+ const status=document.getElementById('status');status.className='note'+(m.feasible?'':' warn');
+ status.textContent=m.feasible?'Optimal draft. Minimum coverage requires '+f(a*100)+' m³ and the budget supports it.':'Infeasible fallback. Minimum coverage requires '+f(a*100)+' m³; supply is '+f(W)+' m³. Publication requires explicit emergency approval.';
+ document.getElementById('metrics').innerHTML=[['Allocated',m.used],['Unused',Math.max(0,W-m.used)],['Unmet demand',100-m.used],['Minimum required',a*100]].map(([label,value])=>'<div class="metric"><strong>'+f(value)+' m³</strong><span>'+label+'</span></div>').join('');
+ document.getElementById('rows').innerHTML=demand.map((d,i)=>'<tr><td>'+names[i]+'</td><td class="num">'+f(d)+'</td><td class="num">'+f(m.x[i])+'</td><td class="num">'+f(m.base[i])+'</td><td class="num">'+f(m.x[i]/d*100)+'%</td></tr>').join('');
+ document.getElementById('bars').innerHTML=demand.map((d,i)=>{
+ const guaranteed=m.feasible?m.floor[i]:0;
+ return '<div class="barlabel">'+names[i]+' - priority '+weights[i]+'</div><div role="img" aria-label="Proposed '+f(m.x[i])+' of '+d+' cubic metres" class="track"><div class="floor" style="width:'+guaranteed/d*100+'%"></div><div class="extra" style="width:'+(m.x[i]-guaranteed)/d*100+'%"></div></div><div role="img" aria-label="Baseline '+f(m.base[i])+' of '+d+' cubic metres" class="track"><div class="baseline" style="width:'+m.base[i]/d*100+'%"></div></div>';
+ }).join('');
+ document.getElementById('objective').textContent='Weighted shortage '+f(m.z)+' - Proportional baseline '+f(m.zb)+'. '+(m.zb>0?'Objective reduction '+f((m.zb-m.z)/m.zb*100)+'%.':'Relative objective reduction is undefined when the baseline is zero.');
+ document.getElementById('explain').textContent=m.feasible?'The green reservation satisfies the requested floor. Extra volume follows priority order until demand or supply is exhausted.':'The proposal scales every demand by the same fraction. This supplies equal percentage coverage while falling below the requested floor.';
+}
+water.addEventListener('input',draw);alpha.addEventListener('input',draw);
+document.querySelectorAll('[data-water]').forEach(b=>b.addEventListener('click',()=>{water.value=b.dataset.water;alpha.value=60;draw()}));
+draw();
+</script></body></html>

@@ -4,9 +4,14 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 
 const token = randomBytes(32).toString("hex");
+const f01 = randomBytes(32).toString("hex");
+const f02 = randomBytes(32).toString("hex");
 let server;
 let url;
 before(async () => {
+  process.env.AQUAQUOTA_DB_PATH = ":memory:";
+  process.env.F01_API_TOKEN = f01;
+  process.env.F02_API_TOKEN = f02;
   process.env.MANAGER_API_TOKEN = token;
   const { app } = await import("../dist/app.js");
   server = app.listen(0, "127.0.0.1");
@@ -44,4 +49,51 @@ test("validates scope, policy and server-owned inputs", async () => {
     assert.equal((await post({ ...sample, ...invalid }, manager)).status, 400);
   }
   assert.equal((await post({ ...sample, poolId: "unknown" }, manager)).status, 404);
+});
+
+test("manager publishes once and each farmer sees only their assigned plots", async () => {
+  const base = url.slice(0, -"/optimize".length);
+  async function draft(water) {
+    const response = await post({ ...sample, availableWaterM3: water }, manager);
+    assert.equal(response.status, 200);
+    return (await response.json()).data.draftId;
+  }
+  function publish(id, body = {}, headers = manager) {
+    return fetch(base + "/drafts/" + id + "/publish", { method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+  function lookup(secret, extra = "") {
+    return fetch(base + "/quotas/me?poolId=demo&day=2026-12-11" + extra,
+      { headers: { Authorization: "Bearer " + secret } });
+  }
+  const id = await draft(75);
+  assert.equal((await (await lookup(f01)).json()).data, null);
+  assert.equal((await publish(id, {}, { Authorization: "Bearer " + f01 })).status, 401);
+  assert.equal((await lookup(token)).status, 401);
+  const first = await publish(id);
+  assert.equal(first.status, 200);
+  const receipt = await first.json();
+  assert.deepEqual(await (await publish(id)).json(), receipt);
+  const personal = (await (await lookup(f01)).json()).data;
+  assert.deepEqual(personal.plots, [{ plotId: "P01", crop: "tomato", allocatedM3: 39 }]);
+  assert.equal(personal.allocatedM3, 39);
+  assert.equal((await (await lookup(f02)).json()).data.allocatedM3, 21);
+  assert.equal((await lookup(f01, "&farmerId=F02")).status, 400);
+
+  const superseded = await draft(60);
+  const emergency = await draft(50);
+  assert.equal((await publish(superseded)).status, 409);
+  assert.equal((await publish(emergency)).status, 409);
+  assert.equal((await (await lookup(f01)).json()).data.draftId, id);
+  assert.equal((await (await publish(emergency, { approveEmergency: true })).json()).data.emergencyApproved, true);
+  await publish(id);
+  const revised = (await (await lookup(f01)).json()).data;
+  assert.equal(revised.draftId, emergency);
+  assert.equal(revised.allocatedM3, 20);
+
+  const { publishDraft } = await import("../dist/services/quotaStore.js");
+  const { eligiblePlots } = await import("../dist/services/irrigationService.js");
+  const pending = await draft(75);
+  assert.throws(() => publishDraft(pending, false, (pool, day) =>
+    eligiblePlots(pool, day).map(plot => ({ ...plot, efficiency: 1 }))), /stale/);
 });

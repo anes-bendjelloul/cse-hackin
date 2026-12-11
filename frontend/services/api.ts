@@ -1,8 +1,9 @@
 import type {
-  CropRecommendation,
+  CropAssessment,
+  CropAssessmentRequest,
   Farm,
-  IrrigationDraft,
-  IrrigationDraftRequest,
+  StoredIrrigationDraft,
+  StoredPolicyOptimizationRequest,
   NDVIResult,
 } from "@/types";
 import { API_BASE_URL } from "@/lib/apiConfig";
@@ -32,23 +33,27 @@ export function getHealth(): Promise<ApiHealth> {
   return request<ApiHealth>("/health");
 }
 
-export function getFarms(): Promise<{ data: Farm[]; source: "mock" }> {
-  return request("/farms");
+export function getFarms(
+  token: string,
+): Promise<{ data: Farm[]; source: "stored" }> {
+  return request("/farms", { headers: { Authorization: `Bearer ${token}` } });
 }
 
-export function getCropRecommendations(input: {
-  region: string;
-  soilType: string;
-  availableWaterM3: number;
-}): Promise<{ data: CropRecommendation[]; source: "mock" }> {
+export function getCropRecommendations(
+  input: CropAssessmentRequest,
+  token: string,
+): Promise<{ data: CropAssessment; source: "rule_based" }> {
   return request("/crops/recommend", {
     method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(input),
   });
 }
 
-export function optimizeIrrigation(input: IrrigationDraftRequest, managerToken: string):
-  Promise<{ data: IrrigationDraft; source: "synthetic" }> {
+export function optimizeIrrigation(
+  input: StoredPolicyOptimizationRequest,
+  managerToken: string,
+): Promise<{ data: StoredIrrigationDraft; source: string }> {
   return request("/irrigation/optimize", {
     method: "POST",
     headers: { Authorization: `Bearer ${managerToken}` },
