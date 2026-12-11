@@ -9,6 +9,6 @@ export const optimizeIrrigationAllocations: RequestHandler<
 > = (req, res) => {
   res.json({
     data: optimizeIrrigation(req.body),
-    source: "mock",
+    source: "synthetic",
   });
 };

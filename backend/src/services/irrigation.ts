@@ -1,3 +1,5 @@
+import type { IrrigationDraft } from "@dzagri/shared"
+
 /** Daily inputs for one registered plot, assembled by the platform. */
 export interface PlotInput {
   plotId: string
@@ -29,7 +31,7 @@ export function estimateDemand(plot: PlotInput) {
 
 /** Computes a draft for manager review. All volumes are cubic metres for day. */
 export function proposeAllocation(poolId: string, day: string, availableWaterM3: number,
-  minimumCoverage: number, plots: readonly PlotInput[]) {
+  minimumCoverage: number, plots: readonly PlotInput[]): IrrigationDraft {
   nonnegative(availableWaterM3, 'availableWaterM3')
   if (!(minimumCoverage >= 0 && minimumCoverage <= 1)) throw new RangeError('minimumCoverage')
   if (!poolId || !day || !plots.length) throw new Error('Expected a resource pool, day and plots')

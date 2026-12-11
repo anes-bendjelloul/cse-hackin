@@ -7,15 +7,11 @@ export const cropRecommendationRequestSchema = z.object({
 });
 
 export const irrigationOptimizationRequestSchema = z.object({
-  allocations: z.array(
-    z.object({
-      farmId: z.string().trim().min(1),
-      crop: z.string().trim().min(1),
-      requestedWaterM3: z.number().finite().nonnegative(),
-      priority: z.number().int().nonnegative(),
-    }),
-  ),
-});
+  poolId: z.string().trim().min(1),
+  day: z.string().date(),
+  availableWaterM3: z.number().finite().nonnegative(),
+  minimumCoverage: z.number().finite().min(0).max(1),
+}).strict();
 
 export type CropRecommendationRequest = z.infer<
   typeof cropRecommendationRequestSchema
