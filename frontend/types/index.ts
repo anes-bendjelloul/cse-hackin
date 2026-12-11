@@ -1,5 +1,7 @@
 export type {
   CropRecommendation,
+  CropAssessment,
+  CropAssessmentRequest,
   Farm,
   IrrigationAllocation,
   IrrigationDraft,

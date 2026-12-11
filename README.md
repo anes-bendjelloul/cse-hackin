@@ -69,3 +69,13 @@ resource registry. Credentials and database files stay outside Git.
 
 Run `npm run test:aquaquota -w @dzagri/backend` for the full AquaQuota suite.
 The irrigation dashboard screens remain pending.
+
+## Crop assessment backend
+
+The crop API now assesses stored plot conditions and a proposed growing period
+against three versioned profiles. Results include criterion explanations,
+missing inputs and an optional seasonal water comparison. Plot owners explicitly
+select a crop from an eligible assessment.
+
+See [API documentation](docs/api.md) and [profile sources](docs/crop-profiles.md).
+Run `npm run test:crops -w @dzagri/backend` to verify the workflow.

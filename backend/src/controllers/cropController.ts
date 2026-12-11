@@ -7,5 +7,8 @@ export const createCropRecommendations: RequestHandler<
   unknown,
   CropRecommendationRequest
 > = (req, res) => {
-  res.json({ data: recommendCrops(req.body), source: "mock" });
+  res.json({
+    data: recommendCrops(req.body, res.locals.user),
+    source: "rule_based",
+  });
 };

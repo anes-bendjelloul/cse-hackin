@@ -116,3 +116,64 @@ export type StoredPolicyOptimizationRequest = Pick<
   "poolId" | "day"
 > &
   Partial<Pick<IrrigationDraftRequest, "availableWaterM3" | "minimumCoverage">>;
+
+export interface CropCriterion {
+  criterion: string;
+  status: "pass" | "conditional" | "fail" | "missing";
+  reason: string;
+  sources: string[];
+}
+export interface CropCandidate {
+  cropId: string;
+  crop: string;
+  profileVersion: string;
+  status: "suitable" | "conditional" | "unsuitable" | "insufficient_data";
+  suitabilityScore: number | null;
+  criteria: CropCriterion[];
+  water: {
+    status:
+      | "unassessed"
+      | "no_irrigation_demand"
+      | "volume_covered"
+      | "shortfall";
+    coverage: number | null;
+    supplyM3?: number;
+    demandM3?: number;
+    reasons: string[];
+  };
+  assumptions: string[];
+  sources: string[];
+}
+export interface CropWaterVolume {
+  periodStart: string;
+  periodEnd: string;
+  scope: "plot";
+  volumeM3: number;
+  boundary: "gross_irrigation";
+  source: string;
+}
+export interface CropAssessmentRequest {
+  plotId: string;
+  plantingDate: string;
+  assessmentEnd: string;
+  climate?: {
+    periodStart: string;
+    periodEnd: string;
+    meanTemperatureC: number;
+    source: string;
+  };
+  waterAvailability?: CropWaterVolume;
+  waterDemandEstimates?: Array<
+    CropWaterVolume & { cropId: "tomato" | "potato" | "wheat" }
+  >;
+}
+export interface CropAssessment {
+  assessmentId: string;
+  plotId: string;
+  plantingDate: string;
+  assessmentEnd: string;
+  modelVersion: string;
+  createdAt: string;
+  request: CropAssessmentRequest;
+  candidates: CropCandidate[];
+}

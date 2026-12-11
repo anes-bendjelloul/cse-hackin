@@ -28,6 +28,10 @@ db.exec(`
     farmer_id TEXT NOT NULL REFERENCES users(id), crop TEXT NOT NULL,
     area REAL NOT NULL, efficiency REAL NOT NULL, active INTEGER NOT NULL DEFAULT 1
   );
+  CREATE TABLE IF NOT EXISTS crop_plantings (
+    plot_id TEXT PRIMARY KEY REFERENCES plots(id), crop_id TEXT NOT NULL,
+    planting_date TEXT NOT NULL, assessment_id TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS daily_inputs (
     plot_id TEXT REFERENCES plots(id), day TEXT NOT NULL, kc REAL NOT NULL,
     et REAL NOT NULL, rain REAL NOT NULL, source TEXT NOT NULL, assumptions TEXT NOT NULL,

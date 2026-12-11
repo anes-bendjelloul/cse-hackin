@@ -251,8 +251,10 @@ aquaResourceRoutes.put("/plots/:plotId", authenticate, (req, res) => {
       row.id,
     );
     // Crop-specific daily coefficients must be supplied again after a crop change.
-    if (row.crop !== input.crop)
+    if (row.crop !== input.crop) {
       db.prepare("DELETE FROM daily_inputs WHERE plot_id=?").run(row.id);
+      db.prepare("DELETE FROM crop_plantings WHERE plot_id=?").run(row.id);
+    }
     touch(String(row.pool_id));
     audit(user.id, "plot.updated", String(row.pool_id), String(row.id), input);
   });

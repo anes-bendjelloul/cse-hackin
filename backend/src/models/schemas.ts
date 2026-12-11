@@ -1,10 +1,7 @@
 import { z } from "zod";
 
-export const cropRecommendationRequestSchema = z.object({
-  region: z.string().trim().min(1),
-  soilType: z.string().trim().min(1),
-  availableWaterM3: z.number().finite().nonnegative(),
-});
+import { cropRequestSchema } from "./cropSchemas.js";
+export const cropRecommendationRequestSchema = cropRequestSchema;
 
 export const irrigationOptimizationRequestSchema = z
   .object({

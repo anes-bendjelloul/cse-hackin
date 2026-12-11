@@ -1,5 +1,6 @@
 import type {
-  CropRecommendation,
+  CropAssessment,
+  CropAssessmentRequest,
   Farm,
   StoredIrrigationDraft,
   StoredPolicyOptimizationRequest,
@@ -36,13 +37,13 @@ export function getFarms(): Promise<{ data: Farm[]; source: "mock" }> {
   return request("/farms");
 }
 
-export function getCropRecommendations(input: {
-  region: string;
-  soilType: string;
-  availableWaterM3: number;
-}): Promise<{ data: CropRecommendation[]; source: "mock" }> {
+export function getCropRecommendations(
+  input: CropAssessmentRequest,
+  token: string,
+): Promise<{ data: CropAssessment; source: "rule_based" }> {
   return request("/crops/recommend", {
     method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(input),
   });
 }

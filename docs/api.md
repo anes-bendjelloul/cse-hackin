@@ -1,6 +1,6 @@
 # API
 
-The API listens on port `4000` by default. The irrigation endpoint calculates drafts from synthetic plot data. Other demonstration endpoints use mock data.
+The API listens on port `4000` by default. Crop and irrigation endpoints evaluate stored inputs. Farm and monitoring demonstration endpoints use mock data.
 
 ## `GET /api/health`
 
@@ -10,19 +10,154 @@ Returns `{ "status": "ok", "source": "mock" }`.
 
 Returns `{ "data": Farm[], "source": "mock" }`. The demo farm uses placeholder values.
 
-## `POST /api/crops/recommend`
+## Crop recommendation backend
 
-Request JSON:
+Crop routes use the same per-user bearer credentials as AquaQuota. Farmers can
+access their own plots and assigned managers can inspect plots in their pools.
+Responses use `Cache-Control: private, no-store`.
+
+| Method and path | Purpose |
+|---|---|
+| GET /api/crops/catalog | Retrieve crop profile values, versions and sources |
+| PUT /api/crops/plots/:plotId/conditions | Store sourced soil conditions and local planting windows |
+| GET /api/crops/plots/:plotId/conditions | Read current conditions and revision |
+| POST /api/crops/recommend | Save a suitability assessment |
+| GET /api/crops/assessments/:assessmentId | Read assessment, original snapshot and selection receipt |
+| POST /api/crops/assessments/:assessmentId/select | Owner explicitly selects an eligible assessed crop |
+| GET /api/crops/plots/:plotId/planting | Read selected crop, planting date and originating assessment |
+
+Store a plot's conditions before assessment. This example is synthetic:
 
 ```json
 {
-  "region": "Demo Region",
-  "soilType": "Demo soil",
-  "availableWaterM3": 120
+  "region": "Demo region",
+  "soilPh": 6,
+  "drainage": "well_drained",
+  "observedAt": "2026-12-11",
+  "source": "Synthetic demonstration",
+  "assumptions": "Illustrative soil and local calendar",
+  "plantingWindows": [
+    {"cropId":"tomato","start":"2027-01-01","end":"2027-03-01","source":"Synthetic local calendar"},
+    {"cropId":"potato","start":"2027-01-01","end":"2027-03-01","source":"Synthetic local calendar"},
+    {"cropId":"wheat","start":"2027-01-01","end":"2027-03-01","source":"Synthetic local calendar"}
+  ]
 }
 ```
 
-Returns `{ "data": CropRecommendation[], "source": "mock" }`.
+Drainage is `well_drained`, `waterlogged` or `unknown`. Soil pH and drainage may
+be omitted, producing explicit missing-data results. Windows use inclusive ISO
+dates. They are local planning inputs and must be sourced for the actual region.
+The region label itself does not determine suitability.
+
+Request an assessment:
+
+```json
+{
+  "plotId":"P01",
+  "plantingDate":"2027-02-01",
+  "assessmentEnd":"2027-08-01",
+  "climate":{
+    "periodStart":"2027-02-01",
+    "periodEnd":"2027-08-01",
+    "meanTemperatureC":19,
+    "source":"Synthetic planning climate"
+  }
+}
+```
+
+The response envelope contains `source: "rule_based"` and a `CropAssessment`.
+The saved snapshot contains plot area, efficiency, cultivated crop, soil data,
+source labels, condition revision and pool revision. The assessment stores its
+request, profile versions, model version and criterion explanations.
+
+### Suitability rules
+
+The initial catalog covers general open-field tomato, potato and spring-type
+wheat profiles. It evaluates five criteria with equal weight: soil pH,
+temperature, drainage, local planting window and growing-period length.
+The growing period is the date difference in days between planting and
+assessment end. These generic minimum durations do not predict a harvest date.
+
+A crop outside a recorded local window or with too few modeled growing days is
+`unsuitable`. Missing required criteria produce `insufficient_data` unless
+a known constraint already fails. Scores are null whenever required data is
+missing. A value outside a preferred pH/temperature band or waterlogged drainage
+produces `conditional`. These preferences are not universal crop survival limits.
+
+Scores equal 100 times passed criteria divided by five. Water has a separate
+assessment and does not change the criterion score. Unassessed water or a
+volume shortfall keeps an otherwise passing crop conditional. Candidate ordering
+uses status first, then score, then stable crop ID. Thus a score of 100 can
+coexist with conditional status when seasonal water has not been assessed.
+
+The source catalog and scope assumptions are documented in
+[crop-profiles.md](crop-profiles.md). Local cultivar, frost, salinity, pests,
+stage-specific temperatures and delivery schedules remain outside this first
+assessment model. All candidates carry those limitations.
+
+### Optional water comparison
+
+The old undated `availableWaterM3` request is rejected by the crop endpoint.
+AquaQuota continues to accept it with its explicit pool and day.
+
+Add both a plot supply estimate and crop-specific gross irrigation demand
+estimates when available:
+
+```json
+{
+  "waterAvailability":{
+    "periodStart":"2027-02-01","periodEnd":"2027-08-01",
+    "scope":"plot","boundary":"gross_irrigation",
+    "volumeM3":1000,"source":"Manager seasonal estimate"
+  },
+  "waterDemandEstimates":[{
+    "cropId":"tomato",
+    "periodStart":"2027-02-01","periodEnd":"2027-08-01",
+    "scope":"plot","boundary":"gross_irrigation",
+    "volumeM3":3000,"source":"Reviewed demand estimate for this plot and period"
+  }]
+}
+```
+
+Merge these fields into the assessment request. Volumes refer to the requested
+plot and its saved area. Both periods must match the planting date and assessment
+end exactly. The ratio is supply divided by demand, so this example returns
+approximately 0.3333 for tomato. Values above 1 indicate surplus volume.
+Missing or mismatched estimates return `unassessed` with reasons.
+Zero demand returns `no_irrigation_demand` and a null ratio.
+
+Seasonal demand estimates are supplied inputs in this version. The service does
+not extrapolate daily AquaQuota quotas or derive seasonal demand from a constant
+crop coefficient. Delivery timing remains unassessed even when total volume is
+covered.
+
+### Explicit crop selection and irrigation handoff
+
+Only the owner can send:
+
+```json
+{"cropId":"wheat","acknowledgeLimitations":true}
+```
+
+to `POST /api/crops/assessments/:assessmentId/select`.
+The candidate must have a complete assessment and suitable or conditional
+status. The endpoint checks the saved plot/conditions/pool snapshot and catalog
+versions before accepting it. The acknowledgement confirms the profile
+assumptions and any conditional assessment.
+
+Selection atomically records the crop and planting date, updates the plot's
+cultivated crop ID, clears its previous daily irrigation inputs, increments the
+pool revision and records an audit event. AquaQuota consequently requires fresh
+daily coefficients and weather inputs, and older unpublished allocation drafts
+become stale. Existing published assignments retain their historical values.
+
+The selection takes effect on the plot immediately. This endpoint records one
+current planting per plot; it does not schedule future crop rotations.
+Repeating the same successful selection returns its receipt. Reusing the same
+assessment for a different crop returns 409.
+
+Run `npm run test:crops -w @dzagri/backend` for the crop HTTP tests.
+The existing full backend suite also includes them.
 
 ## AquaQuota backend
 
@@ -196,6 +331,6 @@ concurrent HTTP retries, token rotation/revocation, audit and process restart.
 
 ## Other prototype endpoints
 
-`GET /api/monitoring/ndvi` returns mock monitoring values. Crop and general
+`GET /api/monitoring/ndvi` returns mock monitoring values. General
 farm endpoints retain their scaffold behavior. AquaQuota registered plots use
 the pool-scoped routes documented above.
