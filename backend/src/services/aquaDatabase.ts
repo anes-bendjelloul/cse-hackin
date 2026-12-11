@@ -32,6 +32,23 @@ db.exec(`
     plot_id TEXT PRIMARY KEY REFERENCES plots(id), crop_id TEXT NOT NULL,
     planting_date TEXT NOT NULL, assessment_id TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS planting_history (
+    id TEXT PRIMARY KEY, plot_id TEXT NOT NULL REFERENCES plots(id), crop_id TEXT NOT NULL,
+    planting_date TEXT NOT NULL, assessment_id TEXT UNIQUE, status TEXT NOT NULL,
+    created_at TEXT NOT NULL, activated_at TEXT, ended_at TEXT, schedule TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS one_active_planting ON planting_history(plot_id) WHERE status='active';
+  CREATE TABLE IF NOT EXISTS plot_locations (
+    plot_id TEXT PRIMARY KEY REFERENCES plots(id), latitude REAL NOT NULL, longitude REAL NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS weather_series (
+    id TEXT PRIMARY KEY,plot_id TEXT NOT NULL REFERENCES plots(id),created_at TEXT NOT NULL,
+    location TEXT NOT NULL,data TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS seasonal_scenarios (
+    id TEXT PRIMARY KEY,plot_id TEXT NOT NULL REFERENCES plots(id),created_at TEXT NOT NULL,
+    plot_snapshot TEXT NOT NULL,result TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS daily_inputs (
     plot_id TEXT REFERENCES plots(id), day TEXT NOT NULL, kc REAL NOT NULL,
     et REAL NOT NULL, rain REAL NOT NULL, source TEXT NOT NULL, assumptions TEXT NOT NULL,

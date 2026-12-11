@@ -209,7 +209,7 @@ test("crop assessment and explicit selection workflow", async (t) => {
       },
     );
     await t.test(
-      "owner selection records planting and invalidates old irrigation inputs",
+      "owner selection plans a crop while preserving current irrigation",
       async () => {
         const draft = await call(
           "POST",
@@ -241,7 +241,7 @@ test("crop assessment and explicit selection workflow", async (t) => {
         );
         assert.equal(
           db.prepare("SELECT crop FROM plots WHERE id='P01'").get().crop,
-          "wheat",
+          "tomato",
         );
         assert.equal(
           db
@@ -249,17 +249,18 @@ test("crop assessment and explicit selection workflow", async (t) => {
               "SELECT count(*) AS total FROM daily_inputs WHERE plot_id='P01'",
             )
             .get().total,
-          0,
+          1,
         );
-        const planting = await call("GET", "/crops/plots/P01/planting");
-        assert.equal(planting.plantingDate, input.plantingDate);
+        assert.equal(receipt.status, "planned");
+        assert.equal(await call("GET", "/crops/plots/P01/planting"), null);
         await call(
           "POST",
           "/irrigation/drafts/" + draft.draftId + "/publish",
           {},
           manager,
-          409,
         );
+        const plans = await call("GET", "/crops/plots/P01/plantings");
+        assert.equal(plans[0].id, receipt.plantingId);
       },
     );
   } finally {

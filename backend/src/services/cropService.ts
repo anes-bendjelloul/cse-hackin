@@ -1,3 +1,4 @@
+import { stageProfiles, stageVersion, stageSource } from "./cropStages.js";
 import { randomUUID } from "node:crypto";
 import type {
   CropAssessment,
@@ -256,6 +257,46 @@ export function recommendCrops(
         "Activate the plot before requesting recommendations",
         409,
       );
+    if (input.scenarioId) {
+      const scenario = db
+        .prepare("SELECT * FROM seasonal_scenarios WHERE id=? AND plot_id=?")
+        .get(input.scenarioId, input.plotId);
+      if (!scenario)
+        throw new AppError("Unknown seasonal scenario for this plot", 404);
+      const saved = JSON.parse(String(scenario.plot_snapshot));
+      const location = db
+        .prepare(
+          "SELECT latitude,longitude FROM plot_locations WHERE plot_id=?",
+        )
+        .get(plot.id);
+      if (
+        JSON.stringify(saved.plot) !== JSON.stringify(plot) ||
+        JSON.stringify(saved.location) !== JSON.stringify(location)
+      )
+        throw new AppError(
+          "Seasonal scenario is stale. Regenerate for current plot.",
+          409,
+        );
+      const result = JSON.parse(String(scenario.result));
+      if (
+        result.climate.periodStart !== input.plantingDate ||
+        result.climate.periodEnd !== input.assessmentEnd
+      )
+        throw new AppError(
+          "Seasonal scenario must match the assessment period",
+          400,
+        );
+      if (input.climate || input.waterDemandEstimates)
+        throw new AppError(
+          "Use either a saved scenario or explicit climate and demand inputs",
+          400,
+        );
+      input = {
+        ...input,
+        climate: result.climate,
+        waterDemandEstimates: result.waterDemandEstimates,
+      };
+    }
     const row = db
       .prepare("SELECT data FROM plot_conditions WHERE plot_id=?")
       .get(input.plotId);
@@ -348,29 +389,39 @@ export function selectCrop(
         "Acknowledge the assessment assumptions before selection",
         409,
       );
+    const plantingId = randomUUID();
     const receipt = {
       assessmentId: id,
+      plantingId,
       plotId: String(plot.id),
       cropId,
       plantingDate: result.plantingDate,
+      status: "planned",
       selectedAt: new Date().toISOString(),
     };
-    db.prepare("UPDATE plots SET crop=? WHERE id=?").run(cropId, plot.id);
-    db.prepare("DELETE FROM daily_inputs WHERE plot_id=?").run(plot.id);
-    db.prepare("UPDATE pools SET revision=revision+1 WHERE id=?").run(
-      plot.pool_id,
-    );
     db.prepare(
-      `INSERT INTO crop_plantings VALUES (?,?,?,?) ON CONFLICT(plot_id) DO UPDATE
-      SET crop_id=excluded.crop_id,planting_date=excluded.planting_date,assessment_id=excluded.assessment_id`,
-    ).run(plot.id, cropId, result.plantingDate, id);
+      "INSERT INTO planting_history(id,plot_id,crop_id,planting_date,assessment_id,status,created_at,schedule) VALUES (?,?,?,?,?,'planned',?,?)",
+    ).run(
+      plantingId,
+      plot.id,
+      cropId,
+      result.plantingDate,
+      id,
+      receipt.selectedAt,
+      JSON.stringify({
+        ...stageProfiles[cropId],
+        version: stageVersion,
+        source: stageSource,
+        assumptions: "Generic sown-crop schedule; local review required.",
+      }),
+    );
     db.prepare("UPDATE crop_assessments SET selection=? WHERE id=?").run(
       JSON.stringify(receipt),
       id,
     );
     audit(
       user.id,
-      "crop.selected",
+      "crop.planned",
       String(plot.pool_id),
       String(plot.id),
       receipt,

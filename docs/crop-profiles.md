@@ -40,3 +40,22 @@ agronomic review is still required for Algerian production conditions.
 Changes to profile values must increment their version; changes to scoring
 must increment the model version. Persisted assessments preserve the values
 used in their criterion explanations and snapshots.
+
+## Shared irrigation-stage defaults
+
+The daily generator and seasonal estimator use the following generic sown-crop
+schedule. Each array follows initial, development, mid-season and late-season
+order.
+
+| Crop | Stage days | Stage Kc |
+|---|---|---|
+| tomato | 30, 40, 40, 25 | 0.45, 0.75, 1.15, 0.80 |
+| potato | 25, 30, 30, 20 | 0.45, 0.75, 1.15, 0.85 |
+| wheat | 15, 25, 50, 30 | 0.35, 0.75, 1.15, 0.45 |
+
+These defaults use stage-average coefficients and the shorter example cycles.
+Managers can replace active-planting schedules with reviewed local values.
+The 120-day wheat water schedule is longer than the recommendation profile's
+100-day minimum planning criterion. Periods below 120 days therefore have no
+default full-cycle wheat water estimate.
+[FAO growth stages and crop factors, tables 7 and 8](https://www.fao.org/4/s2022e/s2022e07.htm)

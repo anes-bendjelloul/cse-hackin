@@ -19,7 +19,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "test:aquaquota": "npm run build --prefix ../shared && npm run build && node --test test/*.test.mjs",
-    "test:crops": "npm run build --prefix ../shared && npm run build && node --test test/crops.test.mjs"
+    "test:crops": "npm run build --prefix ../shared && npm run build && node --test test/crops.test.mjs",
+    "test": "npm run test:aquaquota"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

@@ -6,6 +6,7 @@ const cropId = z.enum(["tomato", "potato", "wheat"]);
 export const plotConditionsSchema = z
   .object({
     region: z.string().trim().min(1).max(100),
+    soilType: z.string().trim().min(1).max(100).optional(),
     soilPh: z.number().finite().min(0).max(14).optional(),
     drainage: z.enum(["well_drained", "waterlogged", "unknown"]).optional(),
     observedAt: date,
@@ -34,6 +35,7 @@ const waterVolume = z
 export const cropRequestSchema = z
   .object({
     plotId: z.string().min(1).max(100),
+    scenarioId: z.string().uuid().optional(),
     plantingDate: date,
     assessmentEnd: date,
     climate: z

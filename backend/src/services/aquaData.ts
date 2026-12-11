@@ -8,7 +8,7 @@ export function demandInputs(pool: string, day: string) {
     .prepare(
       `SELECT p.*,d.kc,d.et,d.rain,d.source,d.assumptions FROM plots p
     LEFT JOIN daily_inputs d ON d.plot_id=p.id AND d.day=?
-    WHERE p.pool_id=? AND p.active=1 ORDER BY p.id`,
+    WHERE p.pool_id=? AND p.active=1 AND p.crop<>'fallow' ORDER BY p.id`,
     )
     .all(day, pool);
   if (!rows.length)

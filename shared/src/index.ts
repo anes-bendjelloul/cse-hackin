@@ -1,13 +1,17 @@
 export interface Farm {
   id: string;
+  plotId: string;
+  farmerId: string;
+  poolId: string;
   name: string;
-  region: string;
-  latitude: number;
-  longitude: number;
+  region: string | null;
+  latitude: number | null;
+  longitude: number | null;
   areaHectares: number;
-  soilType: string;
+  soilType: string | null;
   crop: string;
-  availableWaterM3: number;
+  availableWaterM3: null;
+  active: boolean;
 }
 
 export interface CropRecommendation {
@@ -153,6 +157,7 @@ export interface CropWaterVolume {
   source: string;
 }
 export interface CropAssessmentRequest {
+  scenarioId?: string;
   plotId: string;
   plantingDate: string;
   assessmentEnd: string;

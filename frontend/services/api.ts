@@ -33,8 +33,10 @@ export function getHealth(): Promise<ApiHealth> {
   return request<ApiHealth>("/health");
 }
 
-export function getFarms(): Promise<{ data: Farm[]; source: "mock" }> {
-  return request("/farms");
+export function getFarms(
+  token: string,
+): Promise<{ data: Farm[]; source: "stored" }> {
+  return request("/farms", { headers: { Authorization: `Bearer ${token}` } });
 }
 
 export function getCropRecommendations(

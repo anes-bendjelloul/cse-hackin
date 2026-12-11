@@ -252,6 +252,18 @@ aquaResourceRoutes.put("/plots/:plotId", authenticate, (req, res) => {
     );
     // Crop-specific daily coefficients must be supplied again after a crop change.
     if (row.crop !== input.crop) {
+      if (
+        db
+          .prepare(
+            "SELECT id FROM planting_history WHERE plot_id=? AND status='active'",
+          )
+          .get(row.id)
+      )
+        throw new AppError(
+          "Complete the active planting before changing the crop",
+          409,
+        );
+
       db.prepare("DELETE FROM daily_inputs WHERE plot_id=?").run(row.id);
       db.prepare("DELETE FROM crop_plantings WHERE plot_id=?").run(row.id);
     }
@@ -328,7 +340,9 @@ aquaResourceRoutes.put(
     const input = parse(policySchema, req.body);
     transaction(() => {
       const ids = db
-        .prepare("SELECT id FROM plots WHERE pool_id=? AND active=1")
+        .prepare(
+          "SELECT id FROM plots WHERE pool_id=? AND active=1 AND crop<>'fallow'",
+        )
         .all(poolId)
         .map((row) => String(row.id));
       if (

@@ -79,3 +79,19 @@ select a crop from an eligible assessment.
 
 See [API documentation](docs/api.md) and [profile sources](docs/crop-profiles.md).
 Run `npm run test:crops -w @dzagri/backend` to verify the workflow.
+
+
+## Connected backend workflow
+
+1. Configure plot coordinates and sourced soil/planting-window data.
+2. Import dated weather, or a clearly labeled historical planning analogue.
+3. Calculate a seasonal scenario and reference it in a crop assessment.
+4. Save the farmer's crop choice as a planned planting.
+5. Activate the planting when it starts, or establish the existing crop's date.
+6. Generate daily demand from the active crop stages and dated weather.
+7. Review and publish AquaQuota allocations.
+
+The shared farm API returns the same registered plots with caller-scoped access.
+Recommendation history supports pagination. Forecast imports depend on
+Open-Meteo availability; integration tests use controlled provider responses.
+Manager account recovery remains outside this implementation.

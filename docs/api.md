@@ -8,7 +8,11 @@ Returns `{ "status": "ok", "source": "mock" }`.
 
 ## `GET /api/farms`
 
-Returns `{ "data": Farm[], "source": "mock" }`. The demo farm uses placeholder values.
+Requires a user bearer credential. Returns `{ "data": Farm[], "source": "stored" }`.
+Each item maps to a registered plot. Farmers see owned plots; managers see
+plots in assigned pools. Missing location, region and soil type are null.
+The legacy undated `availableWaterM3` field is null; dated allocations are
+available through the quota endpoints.
 
 ## Crop recommendation backend
 
@@ -23,8 +27,8 @@ Responses use `Cache-Control: private, no-store`.
 | GET /api/crops/plots/:plotId/conditions | Read current conditions and revision |
 | POST /api/crops/recommend | Save a suitability assessment |
 | GET /api/crops/assessments/:assessmentId | Read assessment, original snapshot and selection receipt |
-| POST /api/crops/assessments/:assessmentId/select | Owner explicitly selects an eligible assessed crop |
-| GET /api/crops/plots/:plotId/planting | Read selected crop, planting date and originating assessment |
+| POST /api/crops/assessments/:assessmentId/select | Owner saves an eligible crop as a planned planting |
+| GET /api/crops/plots/:plotId/planting | Read currently active crop, planting date and originating assessment |
 
 Store a plot's conditions before assessment. This example is synthetic:
 
@@ -126,10 +130,9 @@ approximately 0.3333 for tomato. Values above 1 indicate surplus volume.
 Missing or mismatched estimates return `unassessed` with reasons.
 Zero demand returns `no_irrigation_demand` and a null ratio.
 
-Seasonal demand estimates are supplied inputs in this version. The service does
-not extrapolate daily AquaQuota quotas or derive seasonal demand from a constant
-crop coefficient. Delivery timing remains unassessed even when total volume is
-covered.
+Seasonal demand can be supplied explicitly or calculated by the climate
+scenario endpoints below. Daily quotas are never extrapolated to seasonal supply.
+Delivery timing remains unassessed even when total volume is covered.
 
 ### Explicit crop selection and irrigation handoff
 
@@ -145,16 +148,55 @@ status. The endpoint checks the saved plot/conditions/pool snapshot and catalog
 versions before accepting it. The acknowledgement confirms the profile
 assumptions and any conditional assessment.
 
-Selection atomically records the crop and planting date, updates the plot's
-cultivated crop ID, clears its previous daily irrigation inputs, increments the
-pool revision and records an audit event. AquaQuota consequently requires fresh
-daily coefficients and weather inputs, and older unpublished allocation drafts
-become stale. Existing published assignments retain their historical values.
+Selection saves a planned planting and its stage schedule. Current crop and
+daily irrigation inputs remain valid until explicit activation. The receipt
+includes `plantingId` and `status: "planned"`.
 
-The selection takes effect on the plot immediately. This endpoint records one
-current planting per plot; it does not schedule future crop rotations.
-Repeating the same successful selection returns its receipt. Reusing the same
-assessment for a different crop returns 409.
+Use `POST /api/crops/plantings/:plantingId/activate` with `{}` as the owner on
+or after the planned date. Activation checks current plot and condition data,
+completes any preceding active planting, changes the current crop, and clears
+daily inputs from the new planting date onward. Earlier daily records and
+published quotas remain historical records. Repeated activation is idempotent.
+A changed plot or soil assessment requires reassessment before activation.
+
+Cancel a planned crop using `POST /api/crops/plantings/:plantingId/cancel`.
+Complete an active crop using `POST /api/crops/plantings/:plantingId/complete`.
+Both accept `{}` and are repeatable. Completion marks the plot fallow and clears
+current/future demand inputs. Fallow plots are excluded from irrigation demand
+and priority-policy membership until another crop is activated.
+
+Existing crops with no planting date can be registered through
+`POST /api/crops/plots/:plotId/planting/establish` using
+`{"plantingDate":"2026-12-01","acknowledgeAssumptions":true}`.
+Only the owner can establish or activate a planting.
+
+Earlier active planting records are migrated into lifecycle history. Legacy
+future selections become planned. Their prior crop is restored when recorded in
+the original assessment snapshot. Daily inputs already deleted by the older
+implementation need to be supplied or generated again.
+
+`GET /api/crops/plots/:plotId/plantings` returns lifecycle history.
+`GET /api/crops/plots/:plotId/stage/:day` returns active crop age, stage and Kc.
+Assigned managers can replace the reviewed schedule using
+`PUT /api/crops/plantings/:plantingId/schedule` with:
+
+```json
+{
+  "days":[15,25,50,30],
+  "kc":[0.35,0.75,1.15,0.45],
+  "source":"FAO generic wheat schedule, locally reviewed",
+  "assumptions":"Sown crop; stage lengths reviewed for the selected cultivar"
+}
+```
+
+The four entries represent initial, development, mid-season and late-season.
+Days must be positive integers totaling at most 366. An active schedule change
+invalidates its daily demand inputs and pending allocation drafts.
+
+`GET /api/crops/plots/:plotId/assessments?limit=20&before=123` lists saved
+recommendations for an accessible plot. The response provides `nextCursor`.
+Use the assessment ID with the existing detail endpoint to reopen its full
+snapshot, explanations and selection receipt.
 
 Run `npm run test:crops -w @dzagri/backend` for the crop HTTP tests.
 The existing full backend suite also includes them.
@@ -334,3 +376,145 @@ concurrent HTTP retries, token rotation/revocation, audit and process restart.
 `GET /api/monitoring/ndvi` returns mock monitoring values. General
 farm endpoints retain their scaffold behavior. AquaQuota registered plots use
 the pool-scoped routes documented above.
+
+
+## Climate integration and demand generation
+
+All routes below require a user bearer credential and enforce plot ownership or
+assigned-manager access. Daily demand generation and stage-schedule edits require
+a manager. Weather and scenario data retain their source, dates, plot location
+and calculation assumptions.
+
+Set coordinates using `PUT /api/climate/plots/:plotId/location`:
+
+```json
+{"latitude":34.85,"longitude":5.73}
+```
+
+Import weather with `POST /api/climate/plots/:plotId/weather/import`:
+
+```json
+{
+  "periodStart":"2027-02-01",
+  "periodEnd":"2027-08-01",
+  "kind":"historical_analogue",
+  "referenceStart":"2025-02-01"
+}
+```
+
+Every weather/scenario period uses an inclusive start and exclusive end, with
+1 to 366 days. This example maps the same number of historical days from the
+chosen reference date onto the planning period. It is explicitly labeled
+`historical_analogue`. The historical sequence retains day order, including
+leap days; this is a sequence scenario rather than a multi-year climatology.
+
+Supported kinds are `historical`, `forecast` and `historical_analogue`.
+Historical and forecast imports use the actual requested dates. The adapter calls
+Open-Meteo with daily mean temperature, precipitation sum and FAO reference ET,
+using the Africa/Algiers timezone. Forecast availability is limited by the
+provider. Requests outside its supported range return a clear 502 response.
+Incomplete/null daily series are rejected atomically, and network requests time
+out after 15 seconds. Import does not silently substitute another source.
+
+The response returns `weatherId` and the complete stored series. Read it later
+using `GET /api/climate/plots/:plotId/weather/:weatherId`.
+
+For reviewed inputs from another source, use
+`POST /api/climate/plots/:plotId/weather`:
+
+```json
+{
+  "periodStart":"2026-12-11",
+  "periodEnd":"2026-12-12",
+  "source":"Reviewed weather observations",
+  "days":[
+    {"day":"2026-12-11","meanTemperatureC":19,"referenceEtMm":4,"precipitationMm":1}
+  ]
+}
+```
+
+The series must cover each requested day exactly once in chronological order.
+Uploads are labeled `manual`. Changing plot coordinates invalidates previously
+imported series for subsequent calculations.
+
+### Calculate a seasonal scenario
+
+`POST /api/climate/plots/:plotId/seasonal-estimates`:
+
+```json
+{
+  "weatherId":"REPLACE_WITH_WEATHER_UUID",
+  "effectiveRainFraction":0.5,
+  "assumptions":"Illustrative conversion; review runoff and infiltration locally"
+}
+```
+
+The effective-rain fraction is an explicit modeling assumption in [0,1]. Total
+precipitation is multiplied by it. For each supported crop, daily gross demand
+is calculated from its stage Kc, ET0, effective rain, stored plot area and
+efficiency, then summed. The calculation uses the same demand formula as
+AquaQuota. It omits carryover soil-water storage and humidity/wind adjustments.
+
+The scenario uses the generic catalog stage schedules. Cultivar-specific
+operational schedules can be reviewed separately on the active planting.
+A weather period shorter than a crop's full modeled cycle excludes that crop's
+water estimate with a reason. Days after one completed cycle have zero
+irrigation demand under an explicit single-crop/fallow assumption.
+
+The response includes `scenarioId`, climate summary, crop-specific gross
+volumes, daily stage/demand breakdown, excluded crops, weather source and
+assumptions. Supply is still supplied separately by the user/manager.
+
+Reference it directly in `POST /api/crops/recommend`:
+
+```json
+{
+  "plotId":"P01",
+  "plantingDate":"2027-02-01",
+  "assessmentEnd":"2027-08-01",
+  "scenarioId":"REPLACE_WITH_SCENARIO_UUID"
+}
+```
+
+Add optional `waterAvailability` for this exact plot and period to obtain
+coverage. A scenario replaces explicit `climate` and `waterDemandEstimates`
+fields in the request. The backend loads these server-side, validates plot and
+period, and rejects a stale plot/location snapshot.
+
+### Populate daily AquaQuota demand
+
+First establish or activate a planting. Then import actual dated weather for
+the desired operational days and call
+`POST /api/climate/plots/:plotId/demand/generate` as the manager:
+
+```json
+{
+  "weatherId":"REPLACE_WITH_WEATHER_UUID",
+  "effectiveRainFraction":0.5,
+  "assumptions":"Reviewed daily rainfall conversion",
+  "overwrite":false
+}
+```
+
+The generator determines the active crop stage for each day, stores daily Kc,
+ET0 and effective rain, and records the weather/planting/schedule provenance.
+The normal AquaQuota demand-summary and optimize endpoints then load these
+inputs. Existing input rows require explicit `overwrite: true`. Each batch
+commits atomically and increments the resource-pool revision.
+
+Historical analogues are blocked for operational generation. Days before the
+active planting or after its reviewed stage schedule are rejected. Extend or
+review the schedule when the crop cycle differs from the generic profile.
+
+### Provider sources and verification
+
+The adapter parameters follow the provider's
+[forecast API documentation](https://open-meteo.com/en/docs) and
+[historical API documentation](https://open-meteo.com/en/docs/historical-weather-api).
+Stored series preserve the source URL for attribution and reproducibility.
+
+The integration tests exercise provider response parsing, null/missing data,
+date remapping, network failure, daily generation, seasonal totals and ownership.
+A live provider call from this workspace failed because outbound network access
+is blocked. Live connectivity still needs verification in the deployment
+environment.

@@ -17,17 +17,17 @@ export default function DashboardPage() {
       >
         <StatCard
           label="Connected farms"
-          value="—"
-          description="Farm data is not connected yet"
+          value="â€”"
+          description="Registered plots are available through the authenticated farm API"
         />
         <StatCard
           label="Water allocation"
-          value="—"
+          value="â€”"
           description="No optimization has been performed"
         />
         <StatCard
           label="Vegetation monitoring"
-          value="—"
+          value="â€”"
           description="No satellite data is available"
         />
       </section>
