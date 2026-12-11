@@ -11,6 +11,7 @@
     "zod": "^3.25.76"
   },
   "scripts": {
+    "test:irrigation": "node --test test/irrigation.test.mjs",
     "predev": "npm run build --prefix ../shared",
     "dev": "tsx watch src/server.ts",
     "dev:run": "tsx watch src/server.ts",
