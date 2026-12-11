@@ -1,89 +1,203 @@
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Droplets, Leaf, MapPin } from "lucide-react";
-import { ApiConnectionStatus } from "@/components/ApiConnectionStatus";
 
-const features = [
+const capabilities = [
   {
-    icon: Leaf,
-    title: "Crop planning",
-    description: "A place to explore crop recommendations and their context.",
+    title: "Explore your land",
+    description:
+      "Keep registered plots and their recorded location and crop details together.",
+    href: "/dashboard/farms",
+    label: "View my plots",
   },
   {
-    icon: Droplets,
-    title: "Water awareness",
-    description: "Prepare tools for planning water use across farms.",
+    title: "Compare crops",
+    description:
+      "Review rule-based crop assessments and the input assumptions behind them.",
+    href: "/dashboard/crops",
+    label: "Open crop planning",
   },
   {
-    icon: MapPin,
-    title: "Field monitoring",
-    description: "A starting point for regional and satellite monitoring.",
+    title: "Plan water",
+    description:
+      "Review daily demand and prepare a water allocation with the backend optimizer.",
+    href: "/dashboard/irrigation",
+    label: "Open water planning",
   },
 ];
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen overflow-hidden">
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
-        <Link className="text-xl font-bold text-forest" href="/">
-          DZAgri
-        </Link>
-        <Link
-          className="rounded-lg px-4 py-2 text-sm font-medium text-forest hover:bg-white"
-          href="/dashboard"
-        >
-          Open dashboard
-        </Link>
+    <main>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <Link className="brand-lockup" href="/">
+            <Image src="/figma/logo-mark.svg" width={32} height={32} alt="" />
+            <span className="font-display">DZAgri</span>
+          </Link>
+          <nav className="site-nav" aria-label="Landing page navigation">
+            <a href="#features">Features</a>
+            <a href="#how-it-works">How it works</a>
+            <Link href="/dashboard/farms">My plots</Link>
+          </nav>
+          <Link className="button button-primary" href="/dashboard">
+            Open dashboard
+          </Link>
+        </div>
       </header>
-      <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-2 lg:py-24">
+
+      <section className="site-section site-hero">
         <div>
-          <p className="font-medium text-leaf">
-            Sustainable agriculture · Algeria
+          <p className="eyebrow">Sustainable agriculture · Algeria</p>
+          <h1 className="font-display">Grow the right crop. Use less water.</h1>
+          <p className="site-hero-copy">
+            DZAgri brings plot records, crop planning and daily water allocation
+            into one workspace for farmers and regional water managers.
           </p>
-          <h1 className="mt-5 max-w-2xl text-5xl font-bold leading-tight text-forest sm:text-6xl">
-            Grow with better insight.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-            DZAgri is a starter workspace for crop planning, water awareness,
-            and farm monitoring. This project currently uses clearly labeled
-            placeholder data.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              className="inline-flex items-center gap-2 rounded-xl bg-forest px-5 py-3 font-medium text-white hover:bg-leaf"
-              href="/dashboard"
-            >
-              Explore dashboard <ArrowRight aria-hidden="true" size={18} />
+          <div className="form-actions">
+            <Link className="button button-primary" href="/dashboard/farms">
+              Explore your plots
+            </Link>
+            <Link className="inline-link" href="/dashboard/irrigation">
+              See water planning
             </Link>
           </div>
-          <ApiConnectionStatus />
+          <p className="field-hint">
+            Connect using a credential issued by your DZAgri administrator.
+            Calculations use recorded inputs and are not official decisions.
+          </p>
         </div>
-        <div className="rounded-3xl bg-forest p-8 text-white shadow-xl sm:p-12">
-          <p className="text-sm font-medium uppercase tracking-widest text-emerald-200">
-            Project preview
-          </p>
-          <p className="mt-6 text-3xl font-semibold leading-snug">
-            One workspace for sustainable farm decisions.
-          </p>
-          <p className="mt-4 leading-7 text-emerald-50/80">
-            Frontend and API are connected with demo responses. Real datasets
-            and decision logic are not part of this starter.
-          </p>
+        <div className="site-hero-photo">
+          <Image
+            alt="Algerian agricultural field with drip irrigation between crop rows"
+            className="rounded-sm"
+            fill
+            priority
+            sizes="(max-width: 850px) 100vw, 55vw"
+            src="/figma/landing-farm.png"
+          />
         </div>
       </section>
-      <section className="mx-auto grid max-w-7xl gap-5 px-6 pb-20 md:grid-cols-3">
-        {features.map(({ icon: Icon, title, description }) => (
-          <article
-            className="rounded-2xl border border-slate-200 bg-white p-6"
-            key={title}
-          >
-            <Icon aria-hidden="true" className="text-leaf" size={24} />
-            <h2 className="mt-4 font-semibold text-forest">{title}</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              {description}
-            </p>
+
+      <section className="site-section" id="features">
+        <h2 className="font-display">What you can do with DZAgri</h2>
+        <p className="site-section-lead">
+          Practical tools for reviewing plot conditions, crop suitability and
+          daily water inputs. Availability depends on your account and the data
+          recorded for each plot.
+        </p>
+        <div className="feature-grid">
+          {capabilities.map((feature) => (
+            <article className="feature-item" key={feature.title}>
+              <h3 className="font-display">{feature.title}</h3>
+              <p>{feature.description}</p>
+              <Link className="inline-link" href={feature.href}>
+                {feature.label}
+              </Link>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="site-section">
+        <h2 className="font-display">Made for two kinds of users</h2>
+        <p className="site-section-lead">
+          Your API credential sets your role and permissions. DZAgri does not
+          provide a password or account-recovery flow.
+        </p>
+        <div className="role-grid">
+          <article className="role-card">
+            <Image
+              alt=""
+              fill
+              sizes="(max-width: 600px) 100vw, 50vw"
+              src="/figma/farmer-card.png"
+            />
+            <div>
+              <h3 className="font-display">For farmers</h3>
+              <p>
+                Review your plots, compare crop assessments and see published
+                water quotas.
+              </p>
+              <Link className="button button-light" href="/dashboard/farms">
+                Open the farmer workspace
+              </Link>
+            </div>
           </article>
-        ))}
+          <article className="role-card">
+            <Image
+              alt=""
+              fill
+              sizes="(max-width: 600px) 100vw, 50vw"
+              src="/figma/manager-card.png"
+            />
+            <div>
+              <h3 className="font-display">For water managers</h3>
+              <p>
+                Review daily demand, set a pool policy, run the optimizer and
+                publish a reviewed allocation.
+              </p>
+              <Link className="button button-light" href="/dashboard/irrigation">
+                Open water management
+              </Link>
+            </div>
+          </article>
+        </div>
       </section>
+
+      <section className="site-how" id="how-it-works">
+        <div className="site-section">
+          <h2 className="font-display">How it works</h2>
+          <div className="steps-grid">
+            {[
+              ["01", "Select your region", "Register plots and add sourced location and soil details."],
+              ["02", "Review crop options", "Assess supported crops against the recorded conditions and dates."],
+              ["03", "Calculate water demand", "Use dated demand inputs and stored daily policies."],
+              ["04", "Publish quotas", "Managers review and publish a backend-calculated allocation."],
+            ].map(([number, title, description]) => (
+              <article className="step-item" key={number}>
+                <strong className="font-display">{number}</strong>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </article>
+            ))}
+          </div>
+          <div className="site-preview">
+            <div>
+              <h3 className="font-display">A map-led view of regional conditions</h3>
+              <p>
+                This image is a design preview with sample values. Live plot
+                information appears only when it is returned by your account’s
+                backend data.
+              </p>
+              <Link className="button button-primary" href="/dashboard">
+                Start with your workspace
+              </Link>
+            </div>
+            <Image
+              alt="Illustrative DZAgri map and regional soil profile design preview"
+              height={434}
+              src="/figma/map-preview.png"
+              width={1280}
+            />
+          </div>
+        </div>
+      </section>
+
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <Link className="brand-lockup" href="/">
+            <Image src="/figma/logo-mark.svg" width={38} height={38} alt="" />
+            <span className="font-display">DZAgri</span>
+          </Link>
+          <nav className="site-footer-nav" aria-label="Footer navigation">
+            <Link href="/dashboard">Dashboard</Link>
+            <Link href="/dashboard/farms">My plots</Link>
+            <Link href="/dashboard/crops">Crops</Link>
+            <Link href="/dashboard/irrigation">Water</Link>
+            <Link href="/dashboard/monitoring">Monitoring</Link>
+          </nav>
+        </div>
+      </footer>
     </main>
   );
 }

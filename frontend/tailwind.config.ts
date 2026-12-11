@@ -5,9 +5,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        forest: "#174c35",
-        leaf: "#2f855a",
-        cream: "#f7f8f2",
+        paper: "#f4efe6",
+        "paper-soft": "#f8f4ec",
+        ink: "#1e1b16",
+        body: "#4a4640",
+        line: "#d6cec0",
+        clay: "#b14d2c",
+        "clay-dark": "#9f4021",
+        olive: "#2f4a2b",
+        track: "#e2dacb",
+      },
+      fontFamily: {
+        sans: ['"DM Sans"', "Segoe UI", "sans-serif"],
+        display: ['"Fraunces"', "Georgia", "serif"],
       },
     },
   },

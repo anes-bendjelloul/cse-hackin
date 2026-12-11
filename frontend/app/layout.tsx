@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import "../styles/globals.css";
+import "leaflet/dist/leaflet.css";
 
 export const metadata: Metadata = {
   title: "DZAgri | Sustainable agriculture",
-  description: "A starter platform for sustainable agriculture in Algeria.",
+  description: "Water-aware farm planning for Algeria.",
 };
 
 export default function RootLayout({
