@@ -1,4 +1,5 @@
-import type { IrrigationDraft, IrrigationDraftRequest } from "@dzagri/shared";
+import { saveDraft } from "./quotaStore.js";
+import type { IrrigationDraftRequest } from "@dzagri/shared";
 import { proposeAllocation, type PlotInput } from "./irrigation.js";
 import { AppError } from "../utils/appError.js";
 
@@ -12,9 +13,13 @@ const demoPlots: PlotInput[] = [
   referenceEtMm: 4, effectiveRainMm: 0, efficiency: 0.8,
 }));
 
-export function optimizeIrrigation(input: IrrigationDraftRequest): IrrigationDraft {
+export function eligiblePlots(poolId: string, day: string) {
+  return demoPlots.filter(plot => plot.poolId === poolId && plot.day === day);
+}
+
+export function optimizeIrrigation(input: IrrigationDraftRequest) {
   const { poolId, day, availableWaterM3, minimumCoverage } = input;
-  const plots = demoPlots.filter(plot => plot.poolId === poolId && plot.day === day);
+  const plots = eligiblePlots(poolId, day);
   if (!plots.length) throw new AppError("No eligible plots for this pool and day", 404);
-  return proposeAllocation(poolId, day, availableWaterM3, minimumCoverage, plots);
+  return saveDraft(proposeAllocation(poolId, day, availableWaterM3, minimumCoverage, plots), plots);
 }

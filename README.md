@@ -4,7 +4,7 @@ DZAgri is a starter monorepo for a sustainable agriculture platform. It contains
 
 ## Requirements
 
-- Node.js 20.9 or newer
+- Node.js 24 or newer (the irrigation backend uses built-in SQLite)
 - npm 10 or newer
 
 ## Install

@@ -1,7 +1,7 @@
 import type {
   CropRecommendation,
   Farm,
-  IrrigationDraft,
+  StoredIrrigationDraft,
   IrrigationDraftRequest,
   NDVIResult,
 } from "@/types";
@@ -48,7 +48,7 @@ export function getCropRecommendations(input: {
 }
 
 export function optimizeIrrigation(input: IrrigationDraftRequest, managerToken: string):
-  Promise<{ data: IrrigationDraft; source: "synthetic" }> {
+  Promise<{ data: StoredIrrigationDraft; source: "synthetic" }> {
   return request("/irrigation/optimize", {
     method: "POST",
     headers: { Authorization: `Bearer ${managerToken}` },

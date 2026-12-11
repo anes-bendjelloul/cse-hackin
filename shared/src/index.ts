@@ -53,3 +53,21 @@ export interface IrrigationDraft extends IrrigationDraftRequest {
   weightedShortage: number;
   baselineWeightedShortage: number;
 }
+
+export interface StoredIrrigationDraft extends IrrigationDraft {
+  draftId: string;
+}
+
+export interface QuotaPublication {
+  draftId: string;
+  poolId: string;
+  day: string;
+  publishedAt: string;
+  emergencyApproved: boolean;
+}
+
+export interface FarmerQuota extends QuotaPublication {
+  farmerId: string;
+  allocatedM3: number;
+  plots: Array<{ plotId: string; crop: string; allocatedM3: number }>;
+}
