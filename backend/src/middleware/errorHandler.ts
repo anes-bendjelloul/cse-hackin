@@ -7,6 +7,14 @@ export const errorHandler: ErrorRequestHandler = (
   res,
   _next,
 ) => {
+  if (
+    error instanceof SyntaxError &&
+    "status" in error &&
+    error.status === 400
+  ) {
+    res.status(400).json({ error: "Invalid JSON body" });
+    return;
+  }
   if (error instanceof AppError) {
     res.status(error.statusCode).json({
       error: error.message,

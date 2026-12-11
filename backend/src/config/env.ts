@@ -7,6 +7,7 @@ const envSchema = z.object({
   F02_API_TOKEN: z.string().min(32).optional(),
   F03_API_TOKEN: z.string().min(32).optional(),
   AQUAQUOTA_DB_PATH: z.string().min(1).optional(),
+  AQUAQUOTA_SEED_DEMO: z.enum(["true", "false"]).default("true"),
   PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_URL: z.string().url().default("http://localhost:3000"),
 });

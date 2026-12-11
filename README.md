@@ -1,6 +1,6 @@
 # DZAgri
 
-DZAgri is a starter monorepo for a sustainable agriculture platform. It contains a Next.js frontend, an Express REST API, and a shared TypeScript package. The irrigation API computes draft allocations from synthetic plots. Other demo endpoints return mock data.
+DZAgri is a starter monorepo for a sustainable agriculture platform. It contains a Next.js frontend, an Express REST API, and a shared TypeScript package. The irrigation API computes allocations from stored plot and daily demand inputs, with an optional synthetic demonstration. Other demo endpoints return mock data.
 
 ## Requirements
 
@@ -17,7 +17,7 @@ Copy-Item backend\.env.example backend\.env
 Copy-Item frontend\.env.example frontend\.env.local
 ```
 
-The example environment values work for local development and can be kept as-is.
+Set MANAGER_API_TOKEN in the backend environment before starting AquaQuota. Other example environment values support local development.
 
 ## Start development
 
@@ -54,3 +54,18 @@ npm run start
 ## API routes
 
 See [docs/api.md](docs/api.md) for available endpoints, request bodies, and response formats.
+
+
+## AquaQuota backend
+
+AquaQuota stores resource pools, members, plots, dated demand inputs and policies
+in SQLite. Managers calculate and publish reviewed allocations. Farmers can
+manage their own plots and retrieve their assigned quotas. The API guide covers
+credential provisioning, required inputs, versioned policies and history.
+
+Set `MANAGER_API_TOKEN` before first startup. Use
+`AQUAQUOTA_SEED_DEMO=true` for the report scenario or `false` for an empty
+resource registry. Credentials and database files stay outside Git.
+
+Run `npm run test:aquaquota -w @dzagri/backend` for the full AquaQuota suite.
+The irrigation dashboard screens remain pending.

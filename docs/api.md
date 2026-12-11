@@ -24,57 +24,178 @@ Request JSON:
 
 Returns `{ "data": CropRecommendation[], "source": "mock" }`.
 
-## `POST /api/irrigation/optimize`
+## AquaQuota backend
 
-Set `MANAGER_API_TOKEN` in the backend environment to a random secret of at least 32 characters. Send it in the `Authorization: Bearer <token>` header. Keep the credential with the manager. The demo uses one manager credential. There are no farmer accounts yet.
+All paths below are relative to `/api/irrigation`. Authenticated responses use
+`Cache-Control: private, no-store`. Send a bearer credential through the
+`Authorization` header. Quota volumes are cubic metres for the specified day.
+
+### Startup and identity
+
+Use Node.js 24 or newer. Set `MANAGER_API_TOKEN` to a random secret of at least
+32 characters before the first startup. This creates the initial persisted user
+`manager`. The database stores SHA-256 hashes of credentials. Newly provisioned
+users receive cryptographically random credentials that are returned once.
+
+`AQUAQUOTA_SEED_DEMO=true` inserts the labeled example once. Its pool is `demo`,
+date is `2026-12-11`, farmers are F01/F02/F03 and plots are P01/P02/P03.
+Optional `F01_API_TOKEN`, `F02_API_TOKEN`, `F03_API_TOKEN` initialize the demo
+farmers on first seeding. A manager can issue a farmer credential later.
+Set `AQUAQUOTA_SEED_DEMO=false` to start with an empty set of resource pools.
+
+`AQUAQUOTA_DB_PATH` selects the SQLite file. Its parent directory must exist.
+The default is `backend/aquaquota.sqlite`. Back up the database as application
+state. Startup migrates older draft tables by adding snapshot and actor columns.
+Previously published quotas remain readable. Unpublished legacy drafts require
+recalculation because they lack revision snapshots.
+
+Environment credentials bootstrap identities once. Changing an environment
+token after startup does not reset a rotated or revoked credential.
+
+| Method and path | Caller | Behavior |
+|---|---|---|
+| GET /me | User | Caller identity and role |
+| POST /credentials/rotate | User | Replace own credential and return its replacement |
+| POST /credentials/revoke | User | Revoke own credential immediately |
+| GET /pools | User | List pools assigned to caller |
+| POST /pools | Manager | Create a pool with `{name}`; creator becomes a member |
+| PUT /pools/:poolId | Assigned manager | Rename the pool with `{name}` |
+| GET /pools/:poolId/users | Assigned manager | List members without credentials |
+| POST /pools/:poolId/users | Assigned manager | Create user using `{name,role}` and return ID and credential |
+| POST /pools/:poolId/members/:userId | Assigned manager | Add an existing user already sharing a pool with this manager |
+| POST /pools/:poolId/users/:userId/revoke | Assigned manager | Remove farmer membership and deactivate their plots in this pool |
+| POST /pools/:poolId/users/:userId/credential | Assigned manager | Issue a replacement farmer credential |
+
+Roles are `manager` and `farmer`. Credential recovery requires the issuing
+manager to be a member of every pool assigned to that farmer. A manager rotates
+or revokes their own credential. Losing every manager credential requires
+operator recovery of the identity store. This prototype has no password login
+or email recovery flow. Credential delivery to the intended user is an
+administrative step.
+
+### Registered plots
+
+| Method and path | Caller | Behavior |
+|---|---|---|
+| GET /pools/:poolId/plots | Member | Manager sees all plots, farmer sees owned plots |
+| POST /pools/:poolId/plots | Member | Create a plot |
+| PUT /plots/:plotId | Owner or assigned manager | Replace editable plot values |
+
+Create or update body:
 
 ```json
 {
-  "poolId": "demo",
-  "day": "2026-12-11",
-  "availableWaterM3": 75,
-  "minimumCoverage": 0.6
+  "crop": "tomato",
+  "areaHa": 0.8,
+  "efficiency": 0.8,
+  "active": true
 }
 ```
 
-The server selects plots for the requested pool and day and uses their recorded priorities. The fixture assumes 4 mm/day reference ET, crop coefficient 1, zero effective rainfall and 80% irrigation efficiency. All three plots and their input values are synthetic.
+A manager creating a plot includes `farmerId`. A farmer's own identity is the
+default owner. A plot's owner and pool are fixed after creation. To retire a
+plot, set `active: false`. Changing its crop clears its daily crop-coefficient
+inputs so the manager must supply appropriate inputs again.
 
-The JSON envelope contains `source: "synthetic"` and `data` conforming to the shared `IrrigationDraft` type. Every success is a draft. At 75 mÂ³ the plot allocations are 39, 21 and 15 mÂ³. At 50 mÂ³ the status is `infeasible_fallback` and the proposed volumes are 20, 17.5 and 12.5 mÂ³. A fallback requires manager review. This endpoint never publishes.
+### Daily demand inputs
 
-Invalid requests return 400, missing or invalid credentials return 401, an unknown pool/day returns 404, and missing manager configuration returns 503.
+`PUT /plots/:plotId/demand/:day` requires an assigned manager and an ISO date.
 
-## `GET /api/monitoring/ndvi`
+```json
+{
+  "cropCoefficient": 1,
+  "referenceEtMm": 4,
+  "effectiveRainMm": 0,
+  "source": "synthetic",
+  "assumptions": "Report demonstration, effective rainfall assumed zero"
+}
+```
 
-Returns `{ "data": NDVIResult[], "source": "mock" }`. Values and dates are explicitly illustrative placeholders.
+`GET /pools/:poolId/demand/:day` returns the active plots with source labels,
+estimated demands, farmer totals and regional demand. Missing inputs return 422
+with the affected plot IDs. Demand is calculated automatically from the stored
+inputs. Weather retrieval and crop coefficient sourcing can be supplied by
+upstream modules through the input endpoint.
 
-Invalid request bodies return HTTP `400` with a JSON error message and validation details. Unexpected errors return HTTP `500`.
+### Daily budgets and priorities
 
-## Manager publication
+Use `PUT /pools/:poolId/policies/:day` as an assigned manager.
 
-Optimization now returns a persistent `data.draftId`. Review the plan and send
-`POST /api/irrigation/drafts/{draftId}/publish` with the manager bearer credential
-and a JSON body of `{}`. For an emergency fallback, send `{"approveEmergency":true}`
-after reviewing the unmet minimum. The receipt includes the draft ID, pool, day,
-publication timestamp and emergency approval. Repeating a successful publication
-returns its original receipt, even after a replacement has been published.
+```json
+{
+  "availableWaterM3": 75,
+  "minimumCoverage": 0.6,
+  "priorities": {"P01": 3, "P02": 2, "P03": 1}
+}
+```
 
-A new calculation supersedes earlier unpublished drafts for that pool and day.
-A superseded draft, changed plot inputs or missing emergency approval returns
-409. A published quota stays visible until the manager publishes a replacement.
+Supply exactly one positive priority for every active plot. Use the returned plot
+IDs for newly registered plots. `GET /pools/:poolId/policies/:day` returns the
+stored settings and revision. Updating a policy increments its revision.
 
-## Farmer quota lookup
+### Calculate, inspect and publish
 
-Set a separate random bearer credential of at least 32 characters in the backend
-environment for each participating demo farmer using `F01_API_TOKEN`,
-`F02_API_TOKEN` and `F03_API_TOKEN`. Credentials must be distinct from each other
-and from the manager credential.
+`POST /optimize` requires an assigned manager.
 
-`GET /api/irrigation/quotas/me?poolId=demo&day=2026-12-11` uses the bearer
-credential to identify the caller. It returns `data: null` before publication or
-when the caller has no allocation. Once published, the response includes the
-caller's plot quotas, total and publication receipt. Supplying a farmer ID as a
-query parameter returns 400.
+```json
+{"poolId":"demo","day":"2026-12-11"}
+```
 
-Drafts and assignments persist in `backend/aquaquota.sqlite`. For deployment,
-set `AQUAQUOTA_DB_PATH` to a writable file on persistent storage. The backend
-requires Node.js 24 or newer.
+The service loads the saved daily policy and eligible plot inputs inside a
+transaction. The original request fields `availableWaterM3` and
+`minimumCoverage` remain supported as optional overrides. An override updates
+the stored policy revision atomically with the calculation.
+
+The response contains `data` with the saved `draftId`, plot and farmer
+allocations, modeled demand, unused supply, unmet demand, weighted shortage and
+proportional baseline objective. `source` identifies the pool as `synthetic`
+or `configured`. Individual input sources are preserved in the snapshot.
+
+| Method and path | Caller | Behavior |
+|---|---|---|
+| GET /drafts?poolId=...&day=... | Assigned manager | List latest 100 draft metadata records |
+| GET /drafts/:draftId | Assigned manager | Retrieve plan, input snapshot, revisions and actor details |
+| POST /drafts/:draftId/publish | Assigned manager | Publish reviewed plan |
+| GET /pools/:poolId/publications/:day | Assigned manager | Latest published regional plan and receipt |
+| GET /pools/:poolId/audit | Assigned manager | Latest 100 audit events |
+| GET /quotas/me?poolId=...&day=... | Farmer member | Own published plot quotas and aggregate |
+
+For older draft metadata pass `before` equal to the last returned `cursor`.
+For older audit events pass `before` equal to the last returned event `id`.
+
+Publication accepts `{}`. For `infeasible_fallback`, the manager must explicitly
+send `{"approveEmergency":true}`. No allocation is assigned during calculation.
+Publication rejects a draft when newer calculations, plot revisions, daily input
+revisions or daily policy revisions invalidate its saved snapshot. Plot or
+demand edits conservatively invalidate pending drafts across that pool's dates.
+
+Repeated publication returns the original receipt. Publishing a historical
+receipt does not replace the newer assignment. Publication runs in a SQLite
+write transaction and records a single audit event.
+
+The farmer endpoint returns `data: null` before publication. The current quota
+remains visible while replacement drafts await review. The farmer's identity
+comes from their credential. Extra query fields such as `farmerId` are rejected.
+
+For the seeded scenario, 75 cubic metres at 60% minimum coverage produces
+39, 21 and 15 cubic metres. A 50-cubic-metre budget produces an emergency
+proposal of 20, 17.5 and 12.5.
+
+### Errors and verification
+
+400 means invalid request, 401 means a valid credential of the required role is
+needed, 403 means the caller lacks pool or plot access, 404 means an unknown
+resource or no active plots, 409 means a stale draft or missing emergency
+approval, and 422 means incomplete daily inputs or policy.
+
+Run `npm run test:aquaquota -w @dzagri/backend` after installing dependencies.
+This builds the shared package and backend, then runs numerical, HTTP and
+persistent-data lifecycle tests. The lifecycle verifies a new pool with new
+users and plots, ownership, missing data, policy edits, stale publication,
+concurrent HTTP retries, token rotation/revocation, audit and process restart.
+
+## Other prototype endpoints
+
+`GET /api/monitoring/ndvi` returns mock monitoring values. Crop and general
+farm endpoints retain their scaffold behavior. AquaQuota registered plots use
+the pool-scoped routes documented above.

@@ -42,8 +42,13 @@ export interface IrrigationDraft extends IrrigationDraftRequest {
   draft: true;
   status: "optimal" | "no_demand" | "infeasible_fallback";
   plots: Array<{
-    plotId: string; farmerId: string; crop: string; priority: number;
-    demandM3: number; allocatedM3: number; baselineM3: number;
+    plotId: string;
+    farmerId: string;
+    crop: string;
+    priority: number;
+    demandM3: number;
+    allocatedM3: number;
+    baselineM3: number;
   }>;
   farmers: Array<{ farmerId: string; demandM3: number; allocatedM3: number }>;
   demandM3: number;
@@ -71,3 +76,43 @@ export interface FarmerQuota extends QuotaPublication {
   allocatedM3: number;
   plots: Array<{ plotId: string; crop: string; allocatedM3: number }>;
 }
+
+export interface AquaQuotaUser {
+  id: string;
+  name: string;
+  role: "manager" | "farmer";
+}
+export interface ResourcePool {
+  id: string;
+  name: string;
+  revision: number;
+  source: string;
+}
+export interface RegisteredPlot {
+  plotId: string;
+  poolId: string;
+  farmerId: string;
+  crop: string;
+  areaHa: number;
+  efficiency: number;
+  active: boolean;
+}
+export interface DailyDemandInput {
+  cropCoefficient: number;
+  referenceEtMm: number;
+  effectiveRainMm: number;
+  source: string;
+  assumptions: string;
+}
+export interface AllocationPolicy {
+  availableWaterM3: number;
+  minimumCoverage: number;
+  priorities: Record<string, number>;
+  revision: number;
+}
+
+export type StoredPolicyOptimizationRequest = Pick<
+  IrrigationDraftRequest,
+  "poolId" | "day"
+> &
+  Partial<Pick<IrrigationDraftRequest, "availableWaterM3" | "minimumCoverage">>;

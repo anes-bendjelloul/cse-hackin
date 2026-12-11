@@ -4,6 +4,7 @@ export type {
   IrrigationAllocation,
   IrrigationDraft,
   StoredIrrigationDraft,
+  StoredPolicyOptimizationRequest,
   IrrigationDraftRequest,
   NDVIResult,
 } from "@dzagri/shared";
