@@ -9,8 +9,8 @@ const navigation = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/crops", label: "Crops" },
   { href: "/dashboard/irrigation", label: "Water" },
-  { href: "/dashboard/farms", label: "My plots" },
   { href: "/dashboard/monitoring", label: "Monitoring" },
+  { href: "/dashboard/farms", label: "My plots" },
 ];
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {

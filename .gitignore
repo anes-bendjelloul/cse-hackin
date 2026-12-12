@@ -3,6 +3,8 @@ node_modules/
 dist/
 coverage/
 .env
+backend/.env
+backend/public/ndvi/live/
 .env.local
 .env.*.local
 npm-debug.log*

@@ -28,12 +28,11 @@ export interface IrrigationAllocation {
   priority: number;
 }
 
-export interface NDVIResult {
-  region: string;
-  date: string;
-  averageNDVI: number;
-  imageUrl?: string;
-}
+export type {
+  NDVICompare,
+  NDVIResult,
+  NDVIUnavailable,
+} from "./types/monitoring.js";
 
 export interface IrrigationDraftRequest {
   poolId: string;

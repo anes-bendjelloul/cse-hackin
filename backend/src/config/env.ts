@@ -8,6 +8,9 @@ const envSchema = z.object({
   F03_API_TOKEN: z.string().min(32).optional(),
   AQUAQUOTA_DB_PATH: z.string().min(1).optional(),
   AQUAQUOTA_SEED_DEMO: z.enum(["true", "false"]).default("true"),
+  CDSE_CLIENT_ID: z.string().optional(),
+  CDSE_CLIENT_SECRET: z.string().optional(),
+  NDVI_LIVE_ENABLED: z.enum(["true", "false"]).default("false"),
   PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_URL: z.string().url().default("http://localhost:3000"),
 });

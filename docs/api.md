@@ -1,6 +1,6 @@
 # API
 
-The API listens on port `4000` by default. Crop and irrigation endpoints evaluate stored inputs. Farm and monitoring demonstration endpoints use mock data.
+The API listens on port `4000` by default. Crop and irrigation endpoints evaluate stored inputs. NDVI monitoring serves prepared Copernicus Browser images and can optionally retrieve live Sentinel-2 data through the backend.
 
 ## `GET /api/health`
 
@@ -371,11 +371,164 @@ persistent-data lifecycle tests. The lifecycle verifies a new pool with new
 users and plots, ownership, missing data, policy edits, stale publication,
 concurrent HTTP retries, token rotation/revocation, audit and process restart.
 
-## Other prototype endpoints
+## Sentinel-2 NDVI monitoring
 
-`GET /api/monitoring/ndvi` returns mock monitoring values. General
-farm endpoints retain their scaffold behavior. AquaQuota registered plots use
-the pool-scoped routes documented above.
+The monitoring endpoints return JSON directly (not wrapped in a `data`
+property). They prefer live Sentinel-2 L2A images only when
+`NDVI_LIVE_ENABLED=true`, both CDSE credentials are configured, and the region
+has a configured bounding box. The OAuth credentials are read only from
+`CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET` on the backend; the frontend never
+contacts Copernicus directly. Live images are cached under
+`backend/public/ndvi/live/`. Copernicus availability, cloud filtering and
+configured region coverage can limit live results; when live retrieval is
+disabled or fails, matching prepared images are returned instead. No image
+measurements or dates are invented.
+
+Prepared PNGs in `backend/public/ndvi/` are exported Sentinel-2 L2A NDVI images
+from Copernicus Browser. The backend scans their filenames at startup, and
+serves them from `/ndvi/<file-name>`. Exact-filename entries in optional
+`ndvi.meta.json` can supply `averageNDVI` and `cloudCoverPercent`; missing
+metadata remains omitted. Live images use `/ndvi/live/<region>_<date>.png`.
+
+The current Mostaganem bounding box is explicitly a placeholder around the
+provided point and must be confirmed before operational use. Sétif, Biskra and
+Tiaret have no configured bounding boxes yet, so live retrieval is skipped for
+those regions until their rectangles are drawn in Copernicus Browser and added
+to the backend configuration.
+
+### `GET /api/monitoring/ndvi/regions`
+
+Returns each prepared region and, when live mode is enabled, any cached live
+image dates:
+
+```json
+[
+  { "region": "Biskra", "dates": ["2026-11-08", "2026-12-08"] },
+  { "region": "Sétif", "dates": ["2026-11-08", "2026-11-21"] }
+]
+```
+
+### `GET /api/monitoring/ndvi?region=<region>&date=<YYYY-MM-DD>`
+
+`region` is required and non-empty. `date` is optional; when omitted, the latest usable image is returned. Region
+matching ignores case and accents (`Setif` matches `Sétif`). Success returns an
+`NDVIResult`; unknown regions or dates return HTTP 200 with `NDVIUnavailable`.
+`source` is `live` or `prepared`. A prepared result that replaces an attempted
+live request can include a non-sensitive `fallbackReason` from `live_disabled`,
+`no_credentials`, `auth_failed`, `no_image`, `timeout` or `error`.
+
+```http
+GET /api/monitoring/ndvi?region=Setif&date=2026-11-21
+```
+
+```json
+{
+  "region": "Sétif",
+  "date": "2026-11-21",
+  "imageUrl": "/ndvi/setif_2026-11-21.png",
+  "source": "prepared",
+  "satellite": "Sentinel-2 L2A"
+}
+```
+
+`averageNDVI` and `cloudCoverPercent` are omitted unless available from
+prepared metadata or a successful live statistics request. A cached live image
+does not cause another upstream request and may omit `averageNDVI`.
+
+### `GET /api/monitoring/ndvi/status`
+
+Returns feature availability without disclosing credentials:
+
+```json
+{
+  "liveEnabled": false,
+  "credentialsConfigured": false,
+  "regionsWithBbox": ["Mostaganem"]
+}
+```
+
+`liveEnabled` is true only when the feature flag and both credentials are
+configured. `regionsWithBbox` contains regions that currently have a bbox in
+`backend/src/config/ndvi.regions.ts`.
+
+### `POST /api/monitoring/ndvi/refresh`
+
+Requests a live image for the latest catalog date matching the configured
+region bbox and cloud filter, or for the requested date. The latest lookup uses
+the preceding 365 days. Cached images are reused without a new image request.
+The response is an `NDVIResult`, a prepared fallback with `fallbackReason`, or
+`NDVIUnavailable` when neither source has a usable image.
+
+```http
+POST /api/monitoring/ndvi/refresh
+Content-Type: application/json
+```
+
+```json
+{ "region": "Mostaganem" }
+```
+
+Optional date:
+
+```json
+{ "region": "Mostaganem", "date": "2026-11-10" }
+```
+
+The request body is Zod-validated. `region` must be non-empty, and `date`, when
+present, must be a real `YYYY-MM-DD` calendar date. Invalid requests return
+HTTP 400 with a clear validation message. Rate limits, timeout and upstream
+errors return a prepared fallback where available; raw provider errors and
+credentials are never returned.
+
+### `GET /api/monitoring/ndvi/compare?region=<region>&from=<date>&to=<date>`
+
+All parameters are required. The response always orders `before` earlier than
+`after`, regardless of query parameter order. `change` is included only when
+both average NDVI values exist. If fewer than two dates exist for a known
+region, the endpoint returns HTTP 200 with:
+
+```json
+{
+  "status": "unavailable",
+  "message": "Only one image is available for this region"
+}
+```
+
+### Validation and unavailable responses
+
+Dates in query parameters and the refresh body must use `YYYY-MM-DD` and
+represent real calendar dates. Invalid values return HTTP 400 with a clear
+error and field details, for example:
+
+```json
+{
+  "error": "Invalid query parameters",
+  "details": [
+    { "field": "date", "message": "date must be a real calendar date" }
+  ]
+}
+```
+
+Unavailable images use HTTP 200 and the `NDVIUnavailable` shape:
+`{ "status": "unavailable", "message": "..." }`. Unrecognized files and
+unreadable prepared images are logged and excluded during startup scanning.
+Live Process, Catalog and Statistics requests have a 15-second timeout and one
+retry for server/network failures. Catalog results are cached for six hours
+and live image requests are limited to 20 per hour. This integration depends
+on Copernicus availability; if live data is unavailable, the fallback uses
+prepared images.
+
+The current CDSE documentation specifies the token URL listed in the request,
+but the Sentinel Hub data endpoints use `/process/v1`, `/catalog/v1/search` and
+`/statistics/v1` on `https://sh.dataspace.copernicus.eu` (not the proposed
+`/api/v1/process`, `/api/v1/catalog/1.0.0/search` or `/api/v1/statistics`
+paths). Catalog cloud filtering uses the documented CQL2 `eo:cloud_cover`
+filter. Process requests use `input.bounds.bbox`, `sentinel-2-l2a` and
+`input.data[].dataFilter.timeRange`; Statistics requests use the same bounds
+and collection with `aggregation.timeRange`.
+
+Run `npm run test:aquaquota -w @dzagri/backend` for NDVI loader, service and
+HTTP regression tests along with the existing backend suite.
 
 
 ## Climate integration and demand generation
